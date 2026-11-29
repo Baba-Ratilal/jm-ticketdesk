@@ -10,7 +10,7 @@ export const DEFAULT_LISTS: MasterLists = {
   it_category: [...CATEGORIES.IT],
   erp_category: [...CATEGORIES.ERP],
   erp_module: [...ERP_MODULES],
-  task_source: ["QBR", "MBR", "Annual Business Review", "Weekly Review", "Daily Review (LHS)", "Management Meeting", "Audit", "Other"],
+  task_source: ["JM To Do List", "QBR", "MBR", "Annual Business Review", "Weekly Review", "Daily Review (LHS)", "Production Meeting", "Quality Meeting", "Management Meeting", "Customer Complaint", "Customer Visit", "Director Instruction", "Safety Committee", "Budget Review", "Audit", "Other"],
 };
 
 /** Active values of every list, in the admin's order. Falls back to the built-in lists if the table is missing. */

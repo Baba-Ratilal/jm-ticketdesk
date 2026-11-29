@@ -6,6 +6,7 @@ import { MOM_STATUSES } from "./mom";
 import { TASK_STATUSES } from "./tasks";
 import { getMasterLists } from "./masters";
 import { HttpError } from "./http";
+import { hashPassword } from "./password";
 import { TEAM_CTE, TEAM_OPT } from "./tasks-server";
 
 export type BulkKind = "tickets" | "issues" | "mom" | "tasks" | "managers";
@@ -32,11 +33,12 @@ const COLS: Record<BulkKind, Col[]> = {
     { h: "Source", w: 22 }, { h: "Target Date", w: 13 }, { h: "Status", w: 12 }, { h: "Remark", w: 40 },
   ],
   managers: [
-    { h: "User ID", w: 18 }, { h: "Full Name", w: 28 }, { h: "Manager (User ID)", w: 20 },
+    { h: "User ID", w: 16 }, { h: "Full Name", w: 28 }, { h: "Phone", w: 16 }, { h: "Email", w: 30 }, { h: "Unit", w: 14 },
+    { h: "Department", w: 18 }, { h: "Designation", w: 24 }, { h: "Reports To (Manager User ID)", w: 28 },
   ],
 };
 const DATE_HEADERS = new Set(["Raised Date", "Closed Date", "Target Date", "MOM Date", "Given Date"]);
-export const SHEET_NAME: Record<BulkKind, string> = { tickets: "Tickets", issues: "Issues", mom: "MOM", tasks: "Tasks", managers: "Managers" };
+export const SHEET_NAME: Record<BulkKind, string> = { tickets: "Tickets", issues: "Issues", mom: "MOM", tasks: "Tasks", managers: "Managers & executives" };
 
 const ymd = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 10) : "");
 const who = (login: unknown, name: unknown) => String(login || name || "");
@@ -82,8 +84,9 @@ export async function exportRows(kind: BulkKind, me: { id: string; role: string 
   }
   if (kind === "managers") {
     const rows = await query<any>(
-      `SELECT u.login_id, u.full_name, m.login_id AS m_login, m.full_name AS m_name FROM dbo.users u LEFT JOIN dbo.users m ON m.id = u.manager_id WHERE u.active=1 ORDER BY u.full_name`);
-    return rows.map((r) => [r.login_id, r.full_name, r.m_login || r.m_name || ""]);
+      `SELECT u.login_id, u.full_name, u.phone, u.email, u.unit, u.department, u.designation, m.login_id AS m_login, m.full_name AS m_name
+         FROM dbo.users u LEFT JOIN dbo.users m ON m.id = u.manager_id WHERE u.active=1 ORDER BY m.full_name, u.full_name`);
+    return rows.map((r) => [r.login_id, r.full_name, r.phone, r.email, r.unit, r.department, r.designation, r.m_login || r.m_name || ""]);
   }
   const rows = await query<any>(
     `SELECT m.sr_no, CONVERT(varchar(10), m.mom_date, 23) AS mom_on, m.point, CONVERT(varchar(10), m.target_date, 23) AS target_on,
@@ -98,12 +101,17 @@ const EXAMPLES: Record<BulkKind, any[]> = {
   issues: ["", "ERP", "Sales invoice print format wrong", "Details here", "High", "Open", "Sales", toDate("2026-11-20"), "", ""],
   mom: ["", toDate("2026-11-20"), "Share the backup plan with management", toDate("2026-12-05"), "Open", "", ""],
   tasks: ["", "Share the Q3 review deck", toDate("2026-11-25"), "ru005", "", "QBR", toDate("2026-12-05"), "Open", ""],
-  managers: ["ru005", "Example Person", "ru001"],
+  managers: ["ru005", "Example Person", "9876543210", "", "Unit 1", "MIS", "Executive", "ru001"],
 };
+// the template shows a manager row (reports to nobody here) and an executive under them, like the gate pass sheet
+const EXAMPLES_MGR: any[][] = [
+  ["ru001", "Example Manager", "9876543211", "manager@example.com", "Unit 1", "MIS", "Manager", ""],
+  ["ru005", "Example Executive", "9876543210", "", "Unit 1", "MIS", "Executive", "ru001"],
+];
 
 export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?: Awaited<ReturnType<typeof getMasterLists>>) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "JM TicketDesk";
+  wb.creator = "JM To-Do Manager";
   const ws = wb.addWorksheet(SHEET_NAME[kind], { views: [{ state: "frozen", ySplit: 1 }] });
   const cols = COLS[kind];
   ws.columns = cols.map((c) => ({ header: c.h, width: c.w }));
@@ -114,7 +122,7 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
   cols.forEach((c, i) => {
     if (DATE_HEADERS.has(c.h)) ws.getColumn(i + 1).numFmt = "dd-mmm-yyyy";
   });
-  for (const r of data ?? [EXAMPLES[kind]]) ws.addRow(r);
+  for (const r of data ?? (kind === "managers" ? EXAMPLES_MGR : [EXAMPLES[kind]])) ws.addRow(r);
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   if (!data) {
     const info = wb.addWorksheet("Read me");
@@ -123,15 +131,22 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     const add = (a: string, b = "") => info.addRow([a, b]);
     add("How to use");
     info.getRow(1).font = { bold: true, size: 13 };
+    if (kind === "managers") {
+      add("1.", "One row per person: the manager first, then their executives. Put the manager's User ID in the last column for each executive. Leave it empty for someone at the top.");
+      add("2.", "A User ID that already exists is updated (blank cells are left as they are). A new User ID is created; Full Name is then required, the password is Admin@123 and it must be changed at first sign-in.");
+      add("3.", "Unit, Department and Designation that are not yet in Masters are added to Masters. Existing people not in the file are not touched.");
+      add("4.", "If anything is wrong nothing is imported and every problem is listed. A reporting line that loops back on itself is refused.");
+    } else {
     add("1.", "Fill one row per item on the first sheet. The first row is only an EXAMPLE — overwrite or delete it, or it will be imported.");
     add("2.", "Leave the first column (number) empty — numbers are given automatically. Dates: dd-mm-yyyy or yyyy-mm-dd, not in the future.");
-    add("3.", "User ID columns take the person's TicketDesk user ID (or exact full name). Assigned To must be an IT-team member or admin.");
+    add("3.", "User ID columns take the person's user ID (or exact full name). Assigned To must be an IT-team member or admin.");
     add("4.", "Resolved / Closed rows need a Closed Date (today is used if left empty). If any row has a problem nothing is imported and the problems are listed.");
+    }
     add("");
-    add("Allowed values");
-    info.getRow(info.rowCount).font = { bold: true };
-    add("Type", "IT, ERP");
-    add("Priority", PRIORITIES.join(", "));
+    if (kind !== "managers") add("Allowed values");
+    if (kind !== "managers") info.getRow(info.rowCount).font = { bold: true };
+    if (kind !== "managers") add("Type", "IT, ERP");
+    if (kind !== "managers") add("Priority", PRIORITIES.join(", "));
     if (kind !== "managers") add("Status", (kind === "mom" ? MOM_STATUSES : kind === "tasks" ? TASK_STATUSES : STATUSES).join(", "));
     if (lists && kind === "tickets") {
       add("Category (IT)", lists.it_category.join(", "));
@@ -198,21 +213,21 @@ export async function readSheet(buf: Buffer, kind: BulkKind) {
   headerRow.eachCell((c, n) => {
     idx[cellText(c.value).toLowerCase()] = n;
   });
-  const optional = (h: string) => /No$/.test(h) || h === "Full Name";
+  const optional = (h: string) => /No$/.test(h) || (kind === "managers" && h !== "User ID");
   const missing = want.filter((h) => !idx[h.toLowerCase()] && !optional(h));
   if (missing.length) throw new HttpError(400, `Wrong columns. Missing: ${missing.join(", ")}. Download the template and keep its headings.`);
   const rows: { n: number; get: (h: string) => string }[] = [];
   ws.eachRow((row, n) => {
     if (n === 1) return;
     const get = (h: string) => (idx[h.toLowerCase()] ? cellText(row.getCell(idx[h.toLowerCase()]).value) : "");
-    if (want.some((h) => !optional(h) && get(h))) rows.push({ n, get });
+    if (want.some((h) => !/No$/.test(h) && get(h))) rows.push({ n, get });
   });
   if (!rows.length) throw new HttpError(400, "No rows found under the headings");
   if (rows.length > MAX_IMPORT_ROWS) throw new HttpError(400, `Too many rows (${rows.length}). Import at most ${MAX_IMPORT_ROWS} at a time.`);
   return rows;
 }
 
-export type ImportResult = { count: number; errors: string[] };
+export type ImportResult = { count: number; errors: string[]; notes?: string[] };
 
 export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }, dry: boolean): Promise<ImportResult> {
   const rows = await readSheet(buf, kind);
@@ -263,42 +278,7 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
     return { count: out.length, errors: [] };
   }
 
-  if (kind === "managers") {
-    const all = await query<{ id: string; login_id: string | null; manager_id: string | null }>("SELECT id, login_id, manager_id FROM dbo.users");
-    const mgr = new Map(all.map((u) => [u.id, u.manager_id]));
-    const changes: { id: string; manager: string | null }[] = [];
-    for (const { n, get } of rows) {
-      const errs: string[] = [];
-      const uRaw = get("User ID");
-      const u = uRaw ? find(uRaw, false) : undefined;
-      if (!u) errs.push(`User "${uRaw}" is not an active user`);
-      const mRaw = get("Manager (User ID)");
-      const m = mRaw ? find(mRaw, false) : undefined;
-      if (mRaw && !m) errs.push(`Manager "${mRaw}" is not an active user`);
-      if (u && m && u.id === m.id) errs.push("A person cannot be their own manager");
-      if (u && !errs.length) {
-        mgr.set(u.id, m?.id ?? null);
-        changes.push({ id: u.id, manager: m?.id ?? null });
-      }
-      if (errs.length) errors.push(...errs.map((e) => `Row ${n}: ${e}`));
-    }
-    // a reporting chain must never loop back on itself
-    for (const c of changes) {
-      let cur: string | null | undefined = c.manager, hops = 0;
-      while (cur && hops++ < 60) {
-        if (cur === c.id) { const who = people.find((p) => p.id === c.id); errors.push(`${who?.login_id || who?.full_name}: the reporting chain loops back on itself`); break; }
-        cur = mgr.get(cur);
-      }
-    }
-    if (errors.length) return { count: 0, errors: errors.slice(0, 60) };
-    if (dry) return { count: changes.length, errors: [] };
-    await query(
-      `UPDATE u SET u.manager_id = j.manager FROM dbo.users u
-         JOIN OPENJSON(@rows) WITH (id uniqueidentifier '$.id', manager uniqueidentifier '$.manager') j ON j.id = u.id`,
-      { rows: JSON.stringify(changes) }
-    );
-    return { count: changes.length, errors: [] };
-  }
+  if (kind === "managers") return importPeople(rows, people, find, dry);
 
   for (const { n, get } of rows) {
     const errs: string[] = [];
@@ -409,4 +389,114 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
     );
   }
   return { count: out.length, errors: [] };
+}
+
+
+/** Managers & executives: creates missing users, updates existing ones (blank cells stay as they are), sets who reports to whom. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function importPeople(
+  rows: { n: number; get: (h: string) => string }[],
+  people: Person[],
+  find: (raw: string, staffOnly: boolean) => Person | undefined,
+  dry: boolean
+): Promise<ImportResult> {
+  const everyone = await query<{ id: string; login_id: string | null; full_name: string | null; email: string | null; manager_id: string | null; active: boolean }>(
+    "SELECT id, login_id, full_name, email, manager_id, active FROM dbo.users"
+  );
+  const byLogin = new Map(everyone.filter((u) => u.login_id).map((u) => [u.login_id!.toLowerCase(), u]));
+  const loginOf = new Map(everyone.map((u) => [u.id, (u.login_id || "").toLowerCase()]));
+  const emails = new Map(everyone.filter((u) => u.email).map((u) => [u.email!.toLowerCase(), (u.login_id || "").toLowerCase()]));
+  const sheetIds = new Set(rows.map((r) => r.get("User ID").toLowerCase()).filter(Boolean));
+  const errors: string[] = [];
+  const out: any[] = [];
+  const seen = new Set<string>();
+  const newMasters = new Map<string, Set<string>>();
+  const lists = await getMasterLists();
+  const mgrOf = new Map<string, string | null>(everyone.filter((u) => u.login_id).map((u) => [u.login_id!.toLowerCase(), u.manager_id ? loginOf.get(u.manager_id) || null : null]));
+  let created = 0, updated = 0;
+
+  for (const { n, get } of rows) {
+    const errs: string[] = [];
+    const login = get("User ID").toLowerCase();
+    if (!login || !/^[a-z0-9._@-]{1,100}$/.test(login) || login.includes("--")) errs.push(`User ID "${get("User ID")}" can use letters, numbers and . _ @ - only`);
+    if (seen.has(login)) errs.push(`User ID "${login}" appears twice in the file`);
+    seen.add(login);
+    const existing = byLogin.get(login);
+    if (existing && !existing.active) errs.push(`"${login}" is a disabled account. Enable it on the Users page first`);
+    const name = get("Full Name").replace(/\s+/g, " ").slice(0, 200);
+    if (!existing && name.length < 2) errs.push(`"${login}" is new, so Full Name is required`);
+    const phone = get("Phone");
+    if (phone && !/^[0-9+()\-\s]{6,20}$/.test(phone)) errs.push(`Phone "${phone}" is not valid`);
+    const email = get("Email").toLowerCase();
+    if (email) {
+      if (!EMAIL_RE.test(email)) errs.push(`Email "${email}" is not valid`);
+      else if (emails.has(email) && emails.get(email) !== login) errs.push(`Email ${email} already belongs to "${emails.get(email)}"`);
+      else emails.set(email, login);
+    }
+    const unit = get("Unit").slice(0, 100), dept = get("Department").slice(0, 100), desig = get("Designation").slice(0, 100);
+    for (const [kind, v, list] of [["unit", unit, lists.unit], ["department", dept, lists.department], ["designation", desig, lists.designation]] as const) {
+      if (v && !list.some((x) => x.toLowerCase() === v.toLowerCase())) {
+        if (!newMasters.has(kind)) newMasters.set(kind, new Set());
+        newMasters.get(kind)!.add(v);
+      }
+    }
+    const mRaw = get("Reports To (Manager User ID)");
+    let mgr: string | null = null;
+    if (mRaw) {
+      const k = mRaw.toLowerCase();
+      const hit = sheetIds.has(k) ? k : find(mRaw, false)?.login_id?.toLowerCase() ?? (byLogin.get(k)?.active ? k : undefined);
+      if (!hit) errs.push(`Reports To "${mRaw}" is not in the file or an active user`);
+      else if (hit === login) errs.push("A person cannot report to themselves");
+      else mgr = hit;
+    }
+    if (!errs.length) {
+      if (mgr) mgrOf.set(login, mgr);
+      existing ? updated++ : created++;
+      out.push({ login, name: name || null, phone: phone || null, email: email || null, unit: unit || null, dept: dept || null, desig: desig || null, mgr, isNew: !existing });
+    } else errors.push(...errs.map((e) => `Row ${n}: ${e}`));
+  }
+  // a reporting chain must never loop back on itself
+  for (const o of out) {
+    let cur = o.mgr as string | null, hops = 0;
+    while (cur && hops++ < 80) {
+      if (cur === o.login) { errors.push(`${o.login}: the reporting chain loops back on itself`); break; }
+      cur = mgrOf.get(cur) ?? null;
+    }
+  }
+  if (errors.length) return { count: 0, errors: errors.slice(0, 60).concat(errors.length > 60 ? [`…and ${errors.length - 60} more problems`] : []) };
+
+  const added = [...newMasters.entries()].flatMap(([k, s]) => [...s].map((v) => ({ kind: k, value: v })));
+  const notes = [
+    `${created} new user${created === 1 ? "" : "s"} will be created (password Admin@123, changed at first sign-in)`,
+    `${updated} existing user${updated === 1 ? "" : "s"} will be updated (blank cells stay as they are)`,
+    ...(added.length ? [`Added to Masters: ${added.map((a) => a.value).join(", ")}`] : []),
+    "People not in the file are not touched",
+  ];
+  if (dry) return { count: out.length, errors: [], notes };
+
+  const hash = await hashPassword("Admin@123");
+  await query(
+    `SET XACT_ABORT ON; BEGIN TRAN;
+     IF OBJECT_ID('dbo.masters') IS NOT NULL
+       INSERT INTO dbo.masters (kind, value, sort_order)
+       SELECT j.kind, j.value, (SELECT ISNULL(MAX(m.sort_order),0) FROM dbo.masters m WHERE m.kind=j.kind) + 10 * ROW_NUMBER() OVER (PARTITION BY j.kind ORDER BY j.value)
+         FROM OPENJSON(@masters) WITH (kind nvarchar(20) '$.kind', value nvarchar(100) '$.value') j
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.masters m WHERE m.kind=j.kind AND m.value=j.value);
+     ;WITH j AS (SELECT * FROM OPENJSON(@rows) WITH (login nvarchar(100) '$.login', name nvarchar(200) '$.name', phone nvarchar(20) '$.phone', email nvarchar(200) '$.email',
+          unit nvarchar(100) '$.unit', dept nvarchar(100) '$.dept', desig nvarchar(100) '$.desig', isNew bit '$.isNew'))
+     UPDATE u SET full_name=COALESCE(j.name,u.full_name), phone=COALESCE(j.phone,u.phone), email=COALESCE(j.email,u.email),
+                  unit=COALESCE(j.unit,u.unit), department=COALESCE(j.dept,u.department), designation=COALESCE(j.desig,u.designation)
+       FROM dbo.users u JOIN j ON j.login = u.login_id WHERE j.isNew = 0;
+     INSERT INTO dbo.users (login_id, full_name, role, phone, email, unit, department, designation, source, password_hash, must_change_password)
+     SELECT j.login, j.name, 'user', j.phone, j.email, j.unit, j.dept, j.desig, 'local', @hash, 1
+       FROM OPENJSON(@rows) WITH (login nvarchar(100) '$.login', name nvarchar(200) '$.name', phone nvarchar(20) '$.phone', email nvarchar(200) '$.email',
+          unit nvarchar(100) '$.unit', dept nvarchar(100) '$.dept', desig nvarchar(100) '$.desig', isNew bit '$.isNew') j
+      WHERE j.isNew = 1;
+     UPDATE u SET manager_id = m.id
+       FROM OPENJSON(@rows) WITH (login nvarchar(100) '$.login', mgr nvarchar(100) '$.mgr') j
+       JOIN dbo.users u ON u.login_id = j.login JOIN dbo.users m ON m.login_id = j.mgr WHERE j.mgr IS NOT NULL;
+     COMMIT;`,
+    { rows: JSON.stringify(out), masters: JSON.stringify(added), hash }
+  );
+  return { count: out.length, errors: [], notes };
 }

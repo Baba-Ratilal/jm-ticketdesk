@@ -44,7 +44,7 @@ export default function ChangePasswordPage() {
         <div className="loginhead">
           <Logo size={52} />
           <div>
-            <h1>JM TicketDesk</h1>
+            <h1>JM To-Do Manager</h1>
             <p className="sub">{forced ? "Choose your own password to continue" : "Change your password"}</p>
           </div>
         </div>

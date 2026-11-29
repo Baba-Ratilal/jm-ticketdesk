@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-type Check = { count: number; errors: string[] };
+type Check = { count: number; errors: string[]; notes?: string[] };
 
 /** Export to Excel (staff) and bulk import from Excel (admin). */
 export default function BulkBar({ kind, label, isAdmin, onImported }: { kind: "tickets" | "issues" | "mom" | "tasks" | "managers"; label: string; isAdmin: boolean; onImported: () => void }) {
@@ -42,7 +42,7 @@ export default function BulkBar({ kind, label, isAdmin, onImported }: { kind: "t
     setBusy(true);
     try {
       const r = await send(file, false);
-      setMsg(`Imported ${r.count} ${label}.`);
+      setMsg(`Imported ${r.count} ${label}.${r.notes?.length ? " " + r.notes.join(". ") + "." : ""}`);
       setFile(null);
       setCheck(null);
       onImported();
@@ -77,6 +77,11 @@ export default function BulkBar({ kind, label, isAdmin, onImported }: { kind: "t
           ) : (
             <>
               <b>{check.count} {label} are ready to import from {file?.name}.</b>
+              {check.notes?.length ? (
+                <ul style={{ margin: "8px 0 0 18px", fontSize: 13 }}>{check.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              ) : (
+                <p className="meta" style={{ margin: "6px 0 0" }}>These are added as new. Everything already in the list stays exactly as it is.</p>
+              )}
               <div className="acts" style={{ marginTop: 10 }}>
                 <button className="btn pri sm" disabled={busy} onClick={confirmImport}>{busy ? "Importing…" : `Import ${check.count}`}</button>
                 <button className="btn sm" disabled={busy} onClick={() => { setCheck(null); setFile(null); }}>Cancel</button>

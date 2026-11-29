@@ -6,13 +6,13 @@ import BulkBar from "@/components/BulkBar";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { fmtDay, fmtDate, todayStr } from "@/lib/constants";
-import { TASK_STATUSES, type PersonLite, type Task, type TaskEvent } from "@/lib/tasks";
+import { ACTIVE_STATUSES, TASK_STATUSES, type PersonLite, type Task, type TaskEvent } from "@/lib/tasks";
 
 type View = "mine" | "given" | "team" | "all";
 type Data = { items: Task[]; people: PersonLite[]; team: PersonLite[]; isManager: boolean; isAdmin: boolean; me: string; sources: string[] };
 
 const VIEW_LABEL: Record<View, string> = { mine: "My tasks", given: "Tasks I gave", team: "My team", all: "Everyone" };
-const isOpen = (t: Task) => t.status === "Open" || t.status === "In Progress";
+const isOpen = (t: Task) => (ACTIVE_STATUSES as readonly string[]).includes(t.status);
 
 function Tasks() {
   const [view, setView] = useState<View>("mine");
@@ -94,7 +94,7 @@ function Tasks() {
     if (fStatus === "overdue" && !(isOpen(t) && t.target_on && t.target_on < today)) return false;
     if (fStatus === "today" && !(isOpen(t) && t.target_on === today)) return false;
     if (fStatus === "notarget" && !(isOpen(t) && !t.target_on)) return false;
-    if (["Open", "In Progress", "Done", "Not mine"].includes(fStatus) && t.status !== fStatus) return false;
+    if ((TASK_STATUSES as readonly string[]).includes(fStatus) && t.status !== fStatus) return false;
     if (fSource && t.source !== fSource) return false;
     if (q && !`${t.task_no} ${t.task} ${t.assignee_name} ${t.assigner_name} ${t.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
@@ -188,6 +188,7 @@ function Tasks() {
                       <td className="first" style={{ minWidth: 240, maxWidth: 380, whiteSpace: "pre-wrap" }} data-l="Task">
                         <b style={{ fontWeight: 600 }}>{t.task}</b>
                         {t.status === "Not mine" && <span className="pill warn" style={{ marginLeft: 8 }}>Not mine</span>}
+                        {t.status === "Stuck - Need Help" && <span className="pill bad" style={{ marginLeft: 8 }}>Needs help</span>}
                       </td>
                       <td data-l="Given" className="meta" style={{ whiteSpace: "nowrap" }}>{fmtDay(t.given_on)}</td>
                       <td data-l="For">
@@ -219,7 +220,7 @@ function Tasks() {
                           <select className="in sel" style={{ padding: "5px 8px", minWidth: 118 }} aria-label={`Status of task ${t.task_no}`} value={t.status} onChange={(e) => patch(t, { status: e.target.value })}>
                             {TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}
                           </select>
-                        ) : <span className={`pill ${t.status === "Done" ? "ok" : t.status === "Not mine" ? "warn" : "info"}`}>{t.status}</span>}
+                        ) : <span className={`pill ${t.status === "Done" ? "ok" : t.status === "Not mine" ? "warn" : t.status === "Stuck - Need Help" ? "bad" : "info"}`}>{t.status}</span>}
                         {t.status === "Done" && t.done_on && <div className="meta">{fmtDay(t.done_on)}</div>}
                       </td>
                       <td data-l="Remark" style={{ minWidth: 190 }}>
@@ -272,7 +273,7 @@ function Tasks() {
         </div>
       )}
       <p className="fine" style={{ marginTop: 8 }}>
-        Tick-free: pick a status from the dropdown. Marking a task <b>Not mine</b> flags it for the person who gave it and for managers — add the reason in the remark. Old target dates stay visible, struck through.
+        Pick a status from the dropdown. <b>Stuck - Need Help</b> tells your manager you are blocked (say what you need in the remark). Marking a task <b>Not mine</b> flags it for the person who gave it and for managers — add the reason in the remark. Old target dates stay visible, struck through.
       </p>
     </>
   );

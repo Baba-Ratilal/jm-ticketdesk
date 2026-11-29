@@ -87,7 +87,7 @@ export default function AppShell({
           <Link href="/" className="brand">
             <Logo size={34} />
             <div>
-              <div className="bn">JM TicketDesk</div>
+              <div className="bn">JM To-Do Manager</div>
               <div className="bs">Tasks &amp; support</div>
             </div>
           </Link>
@@ -125,7 +125,7 @@ export default function AppShell({
           <div className="mtop">
             <div className="mb">
               <Logo size={28} />
-              <span>JM TicketDesk</span>
+              <span>JM To-Do Manager</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="av" title={profile.login_id || profile.email || ""}>

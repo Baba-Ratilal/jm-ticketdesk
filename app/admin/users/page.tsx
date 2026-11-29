@@ -96,7 +96,7 @@ function Users() {
         </div>
       </div>
 
-      <BulkBar kind="managers" label="reporting lines" isAdmin onImported={load} />
+      <BulkBar kind="managers" label="people" isAdmin onImported={load} />
 
       {auto && (
         <div className="card pad form" style={{ marginBottom: 14 }}>

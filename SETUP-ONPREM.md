@@ -272,6 +272,18 @@ No SQL script is needed for this version.
 - **Menu:** Overview · Tasks · Support (admins also: Masters, Users). *Support* opens the whole ticketing area (My tickets, New ticket, Overview, Tickets, My work, Issues, MOM, Device requests) with a "← Tasks" link back.
 - **Tasks:** one Excel-style grid. Anyone can give a task to anyone; the given date is automatic. The task, person and source are locked — only an admin can edit or delete. The person it is for sets Status (Open / In Progress / Done / **Not mine**), Remark and Target date; the giver can also move the target date. Every target-date change is kept (old dates show struck through) and *History* shows remark and status changes.
 - **Who sees what:** the person, whoever gave it, every manager above the person (any depth), and admins.
-- **Hierarchy:** admin sets *Manager* per person on the Users page, or imports it: Users → *Import template* (columns: User ID, Full Name, Manager (User ID)) → *Import from Excel*. Blank manager = no manager. Loops are refused.
+- **Hierarchy:** admin sets *Manager* per person on the Users page, or in bulk: Users → *Import template* (same layout as the gate pass employee sheet: User ID, Full Name, Phone, Email, Unit, Department, Designation, Reports To (Manager User ID); one row per manager, then their executives) → *Import from Excel*. New User IDs are created (password Admin@123), existing ones are updated (blank cells stay as they are), nobody else is touched, new units/departments/designations are added to Masters, and loops are refused.
 - **Overview:** my numbers, what I gave, and (for managers) the team with a team-member picker.
 - **Excel:** Tasks has Export for everyone (own visible tasks) and Import for admins (Task, Given Date, Assigned To, Assigned By, Source, Target Date, Status, Remark).
+
+## Update of 29 Nov 2026 (To-Do Manager)
+
+- The app is now called **JM To-Do Manager**.
+- New task status **Stuck - Need Help** (counts as open; managers see a *Stuck* number on the Overview). **Re-run `deploy\upgrade-tasks.sql` in SSMS before updating the app**: it is safe to run again, it adds the status and the extra *Task sources* (JM To Do List, Production Meeting, Customer Complaint …, editable under Masters).
+- Excel imports only ever **add** rows (tasks, tickets, issues, MOM). Existing rows are never changed or replaced.
+
+## A name instead of the IP (DNS)
+
+1. In the office DNS server (Windows DNS on the domain controller): *Forward Lookup Zones* → `jmaluminium.com` (create the zone if it does not exist) → New Host (A) → name `todo`, IP `192.168.1.5` (keep this IP fixed: DHCP reservation).
+2. Set `NEXTAUTH_URL=http://todo.jmaluminium.com:3000` in `.env.local`, restart the app, allow the same port in the firewall.
+3. Do **not** point the public `jmaluminium.com` DNS at a private 192.168.x.x address. For access from outside the office, put the app behind IIS (see `deploy\web.config`) with an HTTPS certificate on `todo.jmaluminium.com`, then use `https://todo.jmaluminium.com` for `NEXTAUTH_URL`.

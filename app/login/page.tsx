@@ -45,7 +45,7 @@ export default function LoginPage() {
         <div className="loginhead">
           <Logo size={52} />
           <div>
-            <h1>JM TicketDesk</h1>
+            <h1>JM To-Do Manager</h1>
             <p className="sub">IT &amp; ERP support — raise and track your tickets</p>
           </div>
         </div>

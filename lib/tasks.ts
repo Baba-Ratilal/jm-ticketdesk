@@ -1,5 +1,7 @@
 // Shared (browser + server) definitions for the Task Manager.
-export const TASK_STATUSES = ["Open", "In Progress", "Done", "Not mine"] as const;
+export const TASK_STATUSES = ["Open", "In Progress", "Stuck - Need Help", "Done", "Not mine"] as const;
+/** Tasks still being worked on: they count as open, and "Stuck" asks for attention. */
+export const ACTIVE_STATUSES = ["Open", "In Progress", "Stuck - Need Help"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export type Task = {
