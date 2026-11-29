@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { isGuid, query } from "@/lib/db";
 import { handle, HttpError } from "@/lib/http";
-import type { MasterKind } from "@/lib/master-kinds";
+import { isProtected, type MasterKind } from "@/lib/master-kinds";
 import { requireAdmin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -16,6 +16,10 @@ const USED_IN: Record<MasterKind, { table: string; col: string; where?: string }
   erp_category: [{ table: "dbo.tickets", col: "category", where: "type='ERP'" }],
   erp_module: [{ table: "dbo.tickets", col: "erp_module" }, { table: "dbo.issues", col: "erp_module" }],
   task_source: [{ table: "dbo.tasks", col: "source" }],
+  task_status: [{ table: "dbo.tasks", col: "status" }],
+  priority: [{ table: "dbo.tickets", col: "priority" }, { table: "dbo.issues", col: "priority" }],
+  mobile_type: [{ table: "dbo.device_request_items", col: "mobile_type" }],
+  laptop_type: [{ table: "dbo.device_request_items", col: "laptop_pc" }],
 };
 
 async function load(id: string) {
@@ -32,6 +36,8 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     await requireAdmin(req);
     const m = await load(id);
     const b = await req.json().catch(() => ({}));
+    if (isProtected(m.kind, m.value) && (b.value !== undefined || b.active !== undefined))
+      throw new HttpError(400, `"${m.value}" is built in — the app depends on it, so it cannot be renamed or switched off. You can still reorder it or add more values.`);
 
     if (b.value !== undefined) {
       const value = String(b.value).trim().replace(/\s+/g, " ").slice(0, 100);
@@ -73,6 +79,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const { id } = await ctx.params;
     await requireAdmin(req);
     const m = await load(id);
+    if (isProtected(m.kind, m.value)) throw new HttpError(400, `"${m.value}" is built in — the app depends on it, so it cannot be deleted.`);
     const [{ n }] = await query<{ n: number }>("SELECT COUNT(*) AS n FROM dbo.masters WHERE kind=@k AND active=1 AND id<>@id", { k: m.kind, id });
     if (n < 1) throw new HttpError(400, "A list needs at least one active value");
     await query("DELETE FROM dbo.masters WHERE id=@id", { id });

@@ -377,7 +377,7 @@ IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_masters_kind')
   ALTER TABLE dbo.masters DROP CONSTRAINT CK_masters_kind;
 GO
 ALTER TABLE dbo.masters ADD CONSTRAINT CK_masters_kind
-  CHECK (kind IN ('unit','department','designation','it_category','erp_category','erp_module','task_source'));
+  CHECK (kind IN ('unit','department','designation','it_category','erp_category','erp_module','task_source','task_status','priority','mobile_type','laptop_type'));
 GO
 IF OBJECT_ID('dbo.tasks') IS NULL
 BEGIN
@@ -400,10 +400,8 @@ BEGIN
   CREATE INDEX IX_tasks_by ON dbo.tasks(assigned_by);
 END
 GO
--- statuses (re-created every run so "Stuck - Need Help" is added on an older install too)
+-- task statuses are an admin-managed list (Masters), so there is no fixed CHECK on the column
 IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_tasks_status') ALTER TABLE dbo.tasks DROP CONSTRAINT CK_tasks_status;
-GO
-ALTER TABLE dbo.tasks ADD CONSTRAINT CK_tasks_status CHECK (status IN ('Open','In Progress','Stuck - Need Help','Done','Not mine'));
 GO
 IF OBJECT_ID('dbo.task_events') IS NULL
 BEGIN
@@ -427,3 +425,38 @@ SELECT 'task_source', v.value, v.o FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM dbo.masters m WHERE m.kind='task_source' AND m.value=v.value);
 GO
 SELECT 'OK' AS result, OBJECT_ID('dbo.tasks') AS tasks_table, COL_LENGTH('dbo.users','manager_id') AS manager_col;
+GO
+-- 1. allow the new lists in the masters table
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_masters_kind')
+  ALTER TABLE dbo.masters DROP CONSTRAINT CK_masters_kind;
+GO
+ALTER TABLE dbo.masters ADD CONSTRAINT CK_masters_kind
+  CHECK (kind IN ('unit','department','designation','it_category','erp_category','erp_module','task_source','task_status','priority','mobile_type','laptop_type'));
+GO
+-- 2. priorities and task statuses are no longer fixed in the database (the app checks them against the Masters lists)
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_tickets_priority') ALTER TABLE dbo.tickets DROP CONSTRAINT CK_tickets_priority;
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_issues_priority')  ALTER TABLE dbo.issues  DROP CONSTRAINT CK_issues_priority;
+IF OBJECT_ID('dbo.tasks') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_tasks_status') ALTER TABLE dbo.tasks DROP CONSTRAINT CK_tasks_status;
+GO
+-- 3. room for longer names
+IF COL_LENGTH('dbo.tickets','priority') < 60 ALTER TABLE dbo.tickets ALTER COLUMN priority NVARCHAR(30) NOT NULL;
+IF COL_LENGTH('dbo.issues','priority')  < 60 ALTER TABLE dbo.issues  ALTER COLUMN priority NVARCHAR(30) NOT NULL;
+IF OBJECT_ID('dbo.tasks') IS NOT NULL AND COL_LENGTH('dbo.tasks','status') < 80
+BEGIN
+  DROP INDEX IX_tasks_to ON dbo.tasks;
+  ALTER TABLE dbo.tasks ALTER COLUMN status NVARCHAR(40) NOT NULL;
+  CREATE INDEX IX_tasks_to ON dbo.tasks(assigned_to, status);
+END
+GO
+-- 4. starting values (only added when missing; your own edits are never overwritten)
+DECLARE @seed TABLE (kind NVARCHAR(20), value NVARCHAR(100), sort_order INT);
+INSERT INTO @seed VALUES
+  (N'priority', N'Low', 10), (N'priority', N'Medium', 20), (N'priority', N'High', 30), (N'priority', N'Critical', 40),
+  (N'task_status', N'Open', 10), (N'task_status', N'In Progress', 20), (N'task_status', N'Stuck - Need Help', 30),
+  (N'task_status', N'Done', 40), (N'task_status', N'Not mine', 50),
+  (N'mobile_type', N'Android', 10), (N'mobile_type', N'Non-Android', 20),
+  (N'laptop_type', N'Laptop', 10), (N'laptop_type', N'Desktop PC', 20), (N'laptop_type', N'Workstation', 30);
+INSERT INTO dbo.masters (kind, value, sort_order)
+SELECT s.kind, s.value, s.sort_order FROM @seed s
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.masters m WHERE m.kind = s.kind AND m.value = s.value);
+GO

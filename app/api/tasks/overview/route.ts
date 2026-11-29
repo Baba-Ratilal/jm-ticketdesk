@@ -7,10 +7,10 @@ import { istToday, TEAM_CTE, TEAM_OPT } from "@/lib/tasks-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const COUNTS = `COUNT(CASE WHEN t.status IN ('Open','In Progress','Stuck - Need Help') THEN 1 END) AS open_n,
-  COUNT(CASE WHEN t.status IN ('Open','In Progress','Stuck - Need Help') AND t.target_date < @today THEN 1 END) AS overdue,
-  COUNT(CASE WHEN t.status IN ('Open','In Progress','Stuck - Need Help') AND t.target_date = @today THEN 1 END) AS due_today,
-  COUNT(CASE WHEN t.status IN ('Open','In Progress','Stuck - Need Help') AND t.target_date IS NULL THEN 1 END) AS no_target,
+const COUNTS = `COUNT(CASE WHEN t.status NOT IN ('Done','Not mine') THEN 1 END) AS open_n,
+  COUNT(CASE WHEN t.status NOT IN ('Done','Not mine') AND t.target_date < @today THEN 1 END) AS overdue,
+  COUNT(CASE WHEN t.status NOT IN ('Done','Not mine') AND t.target_date = @today THEN 1 END) AS due_today,
+  COUNT(CASE WHEN t.status NOT IN ('Done','Not mine') AND t.target_date IS NULL THEN 1 END) AS no_target,
   COUNT(CASE WHEN t.status = 'Stuck - Need Help' THEN 1 END) AS stuck,
   COUNT(CASE WHEN t.status = 'Not mine' THEN 1 END) AS not_mine,
   COUNT(CASE WHEN t.status = 'Done' THEN 1 END) AS done_n`;

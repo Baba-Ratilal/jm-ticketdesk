@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useRoleLabels } from "@/lib/useRoleLabels";
 import type { Profile } from "@/lib/constants";
 import Icon, { Logo } from "./Icon";
 import ThemeToggle from "./ThemeToggle";
@@ -42,6 +43,7 @@ export default function AppShell({
     );
   }
 
+  const roleLabels = useRoleLabels();
   const isAdmin = profile.role === "admin";
   const isStaff = profile.role !== "user";
   // the Support area (ticketing) has its own menu; everything else is the task manager
@@ -105,7 +107,7 @@ export default function AppShell({
             <div className="who">
               <b>{profile.full_name || profile.login_id || profile.email}</b>
               <span>
-                {isAdmin ? "Admin" : isStaff ? "IT team" : "User"} · {profile.login_id || profile.email}
+                {isAdmin ? roleLabels.admin : isStaff ? roleLabels.agent : roleLabels.user} · {profile.login_id || profile.email}
               </span>
             </div>
             <div className="row2">

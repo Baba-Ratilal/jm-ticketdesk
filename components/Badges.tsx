@@ -10,7 +10,7 @@ export function TypeBadge({ type }: { type: string }) {
 
 /** Priority shown as a 4-segment meter, like the stock level in the shop app. */
 export function PriorityBadge({ priority, label = true }: { priority: string; label?: boolean }) {
-  const level = priorityLevel[priority] || 1;
+  const level = priorityLevel[priority] || 2;
   return (
     <span className="pm" title={`${priority} priority`}>
       <span className={`vu p${level}`} aria-hidden="true">

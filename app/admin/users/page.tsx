@@ -5,12 +5,14 @@ import AppShell, { useProfile } from "@/components/AppShell";
 import BulkBar from "@/components/BulkBar";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
+import { useRoleLabels } from "@/lib/useRoleLabels";
 import { fmtDate, type Profile } from "@/lib/constants";
 import { useMasters } from "@/lib/useMasters";
 
 function Users() {
   const me = useProfile()!;
   const lists = useMasters();
+  const roleLabels = useRoleLabels();
   const [users, setUsers] = useState<Profile[]>([]);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
@@ -148,9 +150,9 @@ function Users() {
             <div>
               <label className="lbl" htmlFor="n_role">Role</label>
               <select className="in sel" id="n_role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="user">User</option>
-                <option value="agent">IT team</option>
-                <option value="admin">Admin</option>
+                <option value="user">{roleLabels.user}</option>
+                <option value="agent">{roleLabels.agent}</option>
+                <option value="admin">{roleLabels.admin}</option>
               </select>
             </div>
             <div>
@@ -243,9 +245,9 @@ function Users() {
                       patch(u, { role: e.target.value }, u.id === me.id && e.target.value !== "admin" ? "Remove your own admin access?" : undefined)
                     }
                   >
-                    <option value="user">User</option>
-                    <option value="agent">IT team</option>
-                    <option value="admin">Admin</option>
+                    <option value="user">{roleLabels.user}</option>
+                    <option value="agent">{roleLabels.agent}</option>
+                    <option value="admin">{roleLabels.admin}</option>
                   </select>
                   {u.active === false && <span className="pill bad" style={{ marginLeft: 6 }}>disabled</span>}
                 </td>

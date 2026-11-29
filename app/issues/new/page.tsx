@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import AppShell, { useProfile } from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
-import { todayStr, PRIORITIES, type Ticket } from "@/lib/constants";
+import { todayStr, type Ticket } from "@/lib/constants";
 import { useMasters } from "@/lib/useMasters";
 
 type Staff = { id: string; full_name: string | null; login_id: string | null };
@@ -73,7 +73,7 @@ function NewIssue() {
           <div>
             <label className="lbl" htmlFor="i_pr">Priority</label>
             <select id="i_pr" className="in sel" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}>
-              {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+              {lists.priority.map((p) => <option key={p}>{p}</option>)}
             </select>
           </div>
           {f.type === "ERP" && (

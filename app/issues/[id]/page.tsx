@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import AppShell, { useProfile } from "@/components/AppShell";
 import { PriorityBadge, StatusBadge, TypeBadge } from "@/components/Badges";
 import Icon from "@/components/Icon";
+import { useMasters } from "@/lib/useMasters";
 import { api } from "@/lib/api";
-import { fmtDate, fmtDay, todayStr, PRIORITIES, STATUSES, type Issue } from "@/lib/constants";
+import { fmtDate, fmtDay, todayStr, STATUSES, type Issue } from "@/lib/constants";
 
 type Staff = { id: string; full_name: string | null; login_id: string | null };
 type Comment = { id: string; author_name: string | null; body: string; created_at: string };
@@ -16,6 +17,7 @@ type Linked = { id: string; ticket_no: number; title: string; status: string; pr
 type Detail = { issue: Issue; comments: Comment[]; events: EventRow[]; tickets: Linked[]; staff: Staff[] };
 
 function IssueView() {
+  const lists = useMasters();
   const { id } = useParams<{ id: string }>();
   const me = useProfile()!;
   const router = useRouter();
@@ -196,7 +198,7 @@ function IssueView() {
             <div className="fld">
               <label className="lbl" htmlFor="m_pr">Priority</label>
               <select id="m_pr" className="in" value={issue.priority} onChange={(e) => update({ priority: e.target.value })}>
-                {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                {lists.priority.map((p) => <option key={p}>{p}</option>)}
               </select>
             </div>
             {issue.erp_module && (

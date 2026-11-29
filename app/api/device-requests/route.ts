@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
 import { isGuid, query } from "@/lib/db";
-import { MAX_ITEMS, MOBILE_TYPES, SIM_OPTIONS } from "@/lib/device";
+import { MAX_ITEMS, SIM_OPTIONS } from "@/lib/device";
 import { getDeviceApprovers, logDeviceEvent } from "@/lib/device-server";
 import { mailNextApprover } from "@/lib/device-mail";
 import { handle, HttpError } from "@/lib/http";
+import { getMasterLists } from "@/lib/masters";
 import { requireUser } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -51,6 +52,8 @@ export async function POST(req: NextRequest) {
     const { hr, mgmt } = await getDeviceApprovers();
     if (!hr || !mgmt) throw new HttpError(400, "The HR and Management approvers have not been set yet. Ask an admin to set them on the Device requests page.");
 
+    const dev = await getMasterLists();
+    const mobileTypes = dev.mobile_type, laptopTypes = dev.laptop_type;
     const rows: any[] = Array.isArray(d.items) ? d.items : [];
     if (rows.length < 1 || rows.length > MAX_ITEMS) throw new HttpError(400, `Add between 1 and ${MAX_ITEMS} employees`);
 
@@ -60,9 +63,10 @@ export async function POST(req: NextRequest) {
       const n = i + 1;
       const name = clean(r.employee_name, 150);
       const purpose = clean(r.purpose, 500);
-      const mobile = MOBILE_TYPES.includes(r.mobile_type) ? r.mobile_type : "N/A";
+      const mobile = r.mobile_type === "N/A" || mobileTypes.includes(r.mobile_type) ? r.mobile_type : "N/A";
       const sim = SIM_OPTIONS.includes(r.sim_required) ? r.sim_required : "N/A";
       const laptop = clean(r.laptop_pc, 300), acc = clean(r.accessories, 300);
+      if (laptop && !laptopTypes.includes(laptop)) throw new HttpError(400, `Row ${n}: choose the laptop / PC type from the list`);
       if (name.length < 2) throw new HttpError(400, `Row ${n}: enter the employee name`);
       if (purpose.length < 5) throw new HttpError(400, `Row ${n}: the purpose is required — say why ${name} needs the device (at least 5 characters)`);
       if (mobile === "N/A" && sim !== "Yes" && !laptop && !acc) throw new HttpError(400, `Row ${n}: choose at least one device (mobile, SIM, laptop / PC or accessories)`);

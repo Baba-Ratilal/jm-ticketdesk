@@ -7,12 +7,14 @@ import { PriorityBadge, StatusBadge, TypeBadge } from "@/components/Badges";
 import Icon from "@/components/Icon";
 import BulkBar from "@/components/BulkBar";
 import Kanban from "@/components/Kanban";
+import { useMasters } from "@/lib/useMasters";
 import { api } from "@/lib/api";
-import { fmtDate, fmtDay, fmtDue, isOverdue, PRIORITIES, STATUSES, type Ticket } from "@/lib/constants";
+import { fmtDate, fmtDay, fmtDue, isOverdue, STATUSES, type Ticket } from "@/lib/constants";
 
 type Admin = { id: string; email: string; full_name: string | null; phone?: string | null };
 
 function Dashboard() {
+  const lists = useMasters();
   const me = useProfile()!;
   const isAdmin = me.role === "admin";
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -134,7 +136,7 @@ function Dashboard() {
         </select>
         <select className="in sel" aria-label="Priority" value={fPriority} onChange={(e) => setFPriority(e.target.value)}>
           <option value="">Any priority</option>
-          {PRIORITIES.map((p) => (
+          {lists.priority.map((p) => (
             <option key={p}>{p}</option>
           ))}
         </select>

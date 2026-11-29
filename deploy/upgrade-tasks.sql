@@ -13,7 +13,7 @@ IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_masters_kind')
   ALTER TABLE dbo.masters DROP CONSTRAINT CK_masters_kind;
 GO
 ALTER TABLE dbo.masters ADD CONSTRAINT CK_masters_kind
-  CHECK (kind IN ('unit','department','designation','it_category','erp_category','erp_module','task_source'));
+  CHECK (kind IN ('unit','department','designation','it_category','erp_category','erp_module','task_source','task_status','priority','mobile_type','laptop_type'));
 GO
 IF OBJECT_ID('dbo.tasks') IS NULL
 BEGIN
@@ -36,10 +36,8 @@ BEGIN
   CREATE INDEX IX_tasks_by ON dbo.tasks(assigned_by);
 END
 GO
--- statuses (re-created every run so "Stuck - Need Help" is added on an older install too)
+-- task statuses are an admin-managed list (Masters), so there is no fixed CHECK on the column
 IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_tasks_status') ALTER TABLE dbo.tasks DROP CONSTRAINT CK_tasks_status;
-GO
-ALTER TABLE dbo.tasks ADD CONSTRAINT CK_tasks_status CHECK (status IN ('Open','In Progress','Stuck - Need Help','Done','Not mine'));
 GO
 IF OBJECT_ID('dbo.task_events') IS NULL
 BEGIN

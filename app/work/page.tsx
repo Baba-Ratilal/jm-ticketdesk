@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import AppShell, { useProfile } from "@/components/AppShell";
 import { PriorityBadge, StatusBadge, TypeBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
+import { useRoleLabels } from "@/lib/useRoleLabels";
 import { fmtDue, isOverdue, priorityLevel } from "@/lib/constants";
 
 type Item = { target_on?: string | null; target_at?: string | null; id: string; kind: "Ticket" | "Issue"; no: number; type: string; title: string; priority: string; status: string; created_at: string };
@@ -19,6 +20,7 @@ type Work = {
 const age = (d: string) => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
 
 function MyWork() {
+  const roleLabels = useRoleLabels();
   const me = useProfile()!;
   const [w, setW] = useState<Work | null>(null);
 
@@ -111,7 +113,7 @@ function MyWork() {
               <tbody>
                 {w.team.map((m) => (
                   <tr key={m.id}>
-                    <td className="first"><div className="nm">{m.full_name || m.login_id}</div><div className="meta">{m.role === "admin" ? "Admin" : "IT team"}</div></td>
+                    <td className="first"><div className="nm">{m.full_name || m.login_id}</div><div className="meta">{m.role === "admin" ? roleLabels.admin : roleLabels.agent}</div></td>
                     <td data-l="Tickets">{m.tickets}</td>
                     <td data-l="Issues">{m.issues}</td>
                     <td data-l="High / Critical">{m.urgent}</td>

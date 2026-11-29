@@ -7,8 +7,9 @@ import AppShell, { useProfile } from "@/components/AppShell";
 import { PriorityBadge, StatusBadge, TypeBadge } from "@/components/Badges";
 import Icon from "@/components/Icon";
 import ScreenshotPicker from "@/components/ScreenshotPicker";
+import { useMasters } from "@/lib/useMasters";
 import { api } from "@/lib/api";
-import { fmtDate, fmtDay, fmtDue, todayStr, isOverdue, PRIORITIES, STATUSES, type Ticket } from "@/lib/constants";
+import { fmtDate, fmtDay, fmtDue, todayStr, isOverdue, STATUSES, type Ticket } from "@/lib/constants";
 
 type Comment = {
   id: string;
@@ -52,6 +53,7 @@ function Shots({ list, onOpen, small }: { list: Attachment[]; onOpen: (u: string
 }
 
 function TicketView() {
+  const lists = useMasters();
   const { id } = useParams<{ id: string }>();
   const me = useProfile()!;
   const isAdmin = me.role === "admin";
@@ -389,7 +391,7 @@ function TicketView() {
               <div className="fld">
                 <label className="lbl" htmlFor="m_pr">Priority</label>
                 <select id="m_pr" className="in" value={ticket.priority} onChange={(e) => update({ priority: e.target.value })}>
-                  {PRIORITIES.map((p) => (
+                  {lists.priority.map((p) => (
                     <option key={p}>{p}</option>
                   ))}
                 </select>

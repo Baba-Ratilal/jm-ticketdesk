@@ -6,15 +6,18 @@ import BulkBar from "@/components/BulkBar";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { fmtDay, fmtDate, todayStr } from "@/lib/constants";
-import { ACTIVE_STATUSES, TASK_STATUSES, type PersonLite, type Task, type TaskEvent } from "@/lib/tasks";
+import { useMasters } from "@/lib/useMasters";
+import { type PersonLite, type Task, type TaskEvent } from "@/lib/tasks";
 
 type View = "mine" | "given" | "team" | "all";
 type Data = { items: Task[]; people: PersonLite[]; team: PersonLite[]; isManager: boolean; isAdmin: boolean; me: string; sources: string[] };
 
 const VIEW_LABEL: Record<View, string> = { mine: "My tasks", given: "Tasks I gave", team: "My team", all: "Everyone" };
-const isOpen = (t: Task) => (ACTIVE_STATUSES as readonly string[]).includes(t.status);
+/** Still being worked on: anything except Done and Not mine (so statuses the admin adds count as open). */
+const isOpen = (t: Task) => t.status !== "Done" && t.status !== "Not mine";
 
 function Tasks() {
+  const lists = useMasters();
   const [view, setView] = useState<View>("mine");
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
@@ -94,7 +97,7 @@ function Tasks() {
     if (fStatus === "overdue" && !(isOpen(t) && t.target_on && t.target_on < today)) return false;
     if (fStatus === "today" && !(isOpen(t) && t.target_on === today)) return false;
     if (fStatus === "notarget" && !(isOpen(t) && !t.target_on)) return false;
-    if ((TASK_STATUSES as readonly string[]).includes(fStatus) && t.status !== fStatus) return false;
+    if (lists.task_status.includes(fStatus) && t.status !== fStatus) return false;
     if (fSource && t.source !== fSource) return false;
     if (q && !`${t.task_no} ${t.task} ${t.assignee_name} ${t.assigner_name} ${t.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
@@ -153,7 +156,7 @@ function Tasks() {
           <option value="today">Due today</option>
           <option value="notarget">No target date</option>
           <option value="all">All statuses</option>
-          {TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}
+          {lists.task_status.map((s) => <option key={s}>{s}</option>)}
         </select>
         <select className="in sel" aria-label="Source" value={fSource} onChange={(e) => setFSource(e.target.value)}>
           <option value="">Any source</option>
@@ -218,7 +221,7 @@ function Tasks() {
                       <td data-l="Status">
                         {canStatus ? (
                           <select className="in sel" style={{ padding: "5px 8px", minWidth: 118 }} aria-label={`Status of task ${t.task_no}`} value={t.status} onChange={(e) => patch(t, { status: e.target.value })}>
-                            {TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                            {(lists.task_status.includes(t.status) ? lists.task_status : [...lists.task_status, t.status]).map((s) => <option key={s}>{s}</option>)}
                           </select>
                         ) : <span className={`pill ${t.status === "Done" ? "ok" : t.status === "Not mine" ? "warn" : t.status === "Stuck - Need Help" ? "bad" : "info"}`}>{t.status}</span>}
                         {t.status === "Done" && t.done_on && <div className="meta">{fmtDay(t.done_on)}</div>}

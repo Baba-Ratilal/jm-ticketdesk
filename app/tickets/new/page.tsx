@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import AppShell, { useProfile } from "@/components/AppShell";
 import ScreenshotPicker from "@/components/ScreenshotPicker";
 import { api } from "@/lib/api";
-import { todayStr, PRIORITIES } from "@/lib/constants";
+import { todayStr } from "@/lib/constants";
 import { useMasters } from "@/lib/useMasters";
 
 function Form() {
@@ -95,7 +95,7 @@ function Form() {
           <div className="fld">
             <label className="lbl" htmlFor="f_pri">Priority</label>
             <select id="f_pri" className="in" value={priority} onChange={(e) => setPriority(e.target.value)}>
-              {PRIORITIES.map((p) => (
+              {lists.priority.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>

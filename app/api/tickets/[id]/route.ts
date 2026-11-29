@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { isGuid, query } from "@/lib/db";
-import { fmtDue, PRIORITIES, STATUSES } from "@/lib/constants";
+import { getMasterList } from "@/lib/masters";
+import { fmtDue, STATUSES } from "@/lib/constants";
 import { handle, HttpError } from "@/lib/http";
 import { removeTicketFiles } from "@/lib/files";
 import { notifyInBackground } from "@/lib/notify";
@@ -106,7 +107,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     }
 
     if (body.priority !== undefined && body.priority !== ticket.priority) {
-      if (!(PRIORITIES as readonly string[]).includes(body.priority)) throw new HttpError(400, "Invalid priority");
+      if (!(await getMasterList("priority")).includes(body.priority)) throw new HttpError(400, "Invalid priority");
       await query("UPDATE dbo.tickets SET priority=@v, updated_at=SYSUTCDATETIME() WHERE id=@id", {
         v: body.priority,
         id: ticket.id,

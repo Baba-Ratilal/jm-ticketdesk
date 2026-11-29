@@ -7,7 +7,7 @@ import AppShell, { useProfile } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import { todayStr } from "@/lib/constants";
 import { useMasters } from "@/lib/useMasters";
-import { MAX_ITEMS, MOBILE_TYPES, SIM_OPTIONS } from "@/lib/device";
+import { MAX_ITEMS, SIM_OPTIONS } from "@/lib/device";
 
 type Row = { employee_name: string; unit: string; department: string; designation: string; mobile_type: string; sim_required: string; laptop_pc: string; accessories: string; purpose: string };
 type Approvers = { people: { id: string; full_name: string | null; login_id: string | null }[]; hr: string | null; mgmt: string | null };
@@ -115,7 +115,8 @@ function NewRequest() {
             <label>
               Mobile type
               <select className="in sel" value={r.mobile_type} onChange={(e) => set(i, { mobile_type: e.target.value })}>
-                {MOBILE_TYPES.map((m) => <option key={m}>{m}</option>)}
+                <option>N/A</option>
+                {lists.mobile_type.map((m) => <option key={m}>{m}</option>)}
               </select>
             </label>
             <label>
@@ -125,7 +126,12 @@ function NewRequest() {
               </select>
             </label>
           </div>
-          <label>Laptop / PC (type and specs, or leave blank)<input className="in" maxLength={300} value={r.laptop_pc} onChange={(e) => set(i, { laptop_pc: e.target.value })} /></label>
+          <label>Laptop / PC
+              <select className="in sel" value={r.laptop_pc} onChange={(e) => set(i, { laptop_pc: e.target.value })}>
+                <option value="">None</option>
+                {lists.laptop_type.map((m) => <option key={m}>{m}</option>)}
+              </select>
+            </label>
           <label>Accessories / other device (mouse, keyboard, etc.)<input className="in" maxLength={300} value={r.accessories} onChange={(e) => set(i, { accessories: e.target.value })} /></label>
           <label>Purpose / business justification <b style={{ color: "var(--bad, #dc2626)" }} aria-hidden="true">*</b> <span className="fine">(required)</span><textarea className="in" required minLength={5} maxLength={500} placeholder="Why does this person need the device?" value={r.purpose} onChange={(e) => set(i, { purpose: e.target.value })} /></label>
         </div>

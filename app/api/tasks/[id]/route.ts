@@ -3,7 +3,7 @@ import { isGuid, query } from "@/lib/db";
 import { handle, HttpError } from "@/lib/http";
 import { getMasterLists } from "@/lib/masters";
 import { requireAdmin, requireUser } from "@/lib/server";
-import { TASK_STATUSES } from "@/lib/tasks";
+import { getMasterList } from "@/lib/masters";
 import { canSeeTask, istToday, logTaskEvent } from "@/lib/tasks-server";
 
 export const runtime = "nodejs";
@@ -42,7 +42,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
     if (b.status !== undefined) {
       if (!isAssignee && !isAdmin) throw new HttpError(403, "Only the person the task is given to can change its status");
-      if (!(TASK_STATUSES as readonly string[]).includes(b.status)) throw new HttpError(400, "Invalid status");
+      if (!(await getMasterList("task_status")).includes(b.status)) throw new HttpError(400, "Invalid status");
       if (b.status !== t.status) {
         sets.push("status=@status", b.status === "Done" ? "done_date=@today" : "done_date=NULL");
         p.status = b.status; p.today = istToday();

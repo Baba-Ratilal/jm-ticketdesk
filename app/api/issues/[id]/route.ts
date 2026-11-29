@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { isGuid, query } from "@/lib/db";
-import { PRIORITIES, STATUSES } from "@/lib/constants";
+import { getMasterList } from "@/lib/masters";
+import { STATUSES } from "@/lib/constants";
 import { handle, HttpError } from "@/lib/http";
 import { getIssue, listStaff, logIssueEvent, parseClosedOn, requireAdmin, requireStaff } from "@/lib/server";
 
@@ -66,7 +67,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     }
 
     if (body.priority !== undefined && body.priority !== issue.priority) {
-      if (!(PRIORITIES as readonly string[]).includes(body.priority)) throw new HttpError(400, "Invalid priority");
+      if (!(await getMasterList("priority")).includes(body.priority)) throw new HttpError(400, "Invalid priority");
       await query("UPDATE dbo.issues SET priority=@v, updated_at=SYSUTCDATETIME() WHERE id=@id", { v: body.priority, id: issue.id });
       await logIssueEvent(issue.id, me.id, "priority", `Priority → ${body.priority}`);
     }

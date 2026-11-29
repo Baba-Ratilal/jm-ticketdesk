@@ -281,6 +281,11 @@ No SQL script is needed for this version.
 - The app is now called **JM To-Do Manager**.
 - New task status **Stuck - Need Help** (counts as open; managers see a *Stuck* number on the Overview). **Re-run `deploy\upgrade-tasks.sql` in SSMS before updating the app**: it is safe to run again, it adds the status and the extra *Task sources* (JM To Do List, Production Meeting, Customer Complaint …, editable under Masters).
 - Excel imports only ever **add** rows (tasks, tickets, issues, MOM). Existing rows are never changed or replaced.
+- **More admin lists (Masters):** *Task statuses*, *Ticket priorities*, *Mobile types*, *Laptop / PC types*, plus *Roles / user groups*. **Run `deploy\upgrade-masters-2.sql` in SSMS BEFORE updating the app** (safe to run again). It drops the fixed priority / task-status checks in the database, makes room for longer names and seeds the lists.
+  - Built-in values are marked **built in** and cannot be renamed, switched off or deleted, because the app's logic depends on them: priorities *Low, Medium, High, Critical* (High and Critical count as urgent) and statuses *Open, In Progress, Stuck - Need Help, Done, Not mine*. You can reorder them and add your own.
+  - A status you add counts as an **open** task (only *Done* and *Not mine* are closed). A priority you add is shown like *Medium* and is not counted as urgent.
+  - Device request form: mobile type and laptop / PC are dropdowns from the lists (the laptop box used to be free text).
+  - Roles: User / IT team / Admin are fixed (permissions are built in); the admin can change only the **names shown on screen**.
 
 ## A name instead of the IP (DNS)
 

@@ -146,8 +146,8 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     if (kind !== "managers") add("Allowed values");
     if (kind !== "managers") info.getRow(info.rowCount).font = { bold: true };
     if (kind !== "managers") add("Type", "IT, ERP");
-    if (kind !== "managers") add("Priority", PRIORITIES.join(", "));
-    if (kind !== "managers") add("Status", (kind === "mom" ? MOM_STATUSES : kind === "tasks" ? TASK_STATUSES : STATUSES).join(", "));
+    if (kind !== "managers") add("Priority", (lists?.priority ?? PRIORITIES).join(", "));
+    if (kind !== "managers") add("Status", (kind === "mom" ? MOM_STATUSES : kind === "tasks" ? (lists?.task_status ?? TASK_STATUSES) : STATUSES).join(", "));
     if (lists && kind === "tickets") {
       add("Category (IT)", lists.it_category.join(", "));
       add("Category (ERP)", lists.erp_category.join(", "));
@@ -253,8 +253,8 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
       if (byRaw && !by) errs.push(`Assigned By "${byRaw}" is not an active user`);
       const source = get("Source");
       if (source && !lists.task_source.includes(source)) errs.push(`Source "${source}" is not in the Masters list`);
-      const status = pick(get("Status") || "Open", TASK_STATUSES);
-      if (!status) errs.push(`Status must be one of ${TASK_STATUSES.join(", ")}`);
+      const status = pick(get("Status") || "Open", lists.task_status);
+      if (!status) errs.push(`Status must be one of ${lists.task_status.join(", ")}`);
       const given = parseDate(get("Given Date"), "Given Date", errs) || today();
       if (given > today()) errs.push("Given Date cannot be in the future");
       const target = parseDate(get("Target Date"), "Target Date", errs);
@@ -284,8 +284,8 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
     const errs: string[] = [];
     const type = kind === "mom" ? "" : pick(get("Type"), ["IT", "ERP"]);
     if (kind !== "mom" && !type) errs.push("Type must be IT or ERP");
-    const priority = kind === "mom" ? "" : (get("Priority") ? pick(get("Priority"), PRIORITIES) : "Medium");
-    if (kind !== "mom" && !priority) errs.push(`Priority must be one of ${PRIORITIES.join(", ")}`);
+    const priority = kind === "mom" ? "" : (get("Priority") ? pick(get("Priority"), lists.priority) : "Medium");
+    if (kind !== "mom" && !priority) errs.push(`Priority must be one of ${lists.priority.join(", ")}`);
     const status = pick(get("Status") || "Open", kind === "mom" ? MOM_STATUSES : STATUSES);
     if (!status) errs.push(`Status must be one of ${(kind === "mom" ? MOM_STATUSES : STATUSES).join(", ")}`);
     const asg = get("Assigned To (User ID)");

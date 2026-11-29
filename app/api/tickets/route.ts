@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 import { query } from "@/lib/db";
-import { PRIORITIES } from "@/lib/constants";
 import { getMasterLists } from "@/lib/masters";
 import { formFiles, prepareFiles, storeFiles } from "@/lib/files";
 import { handle, HttpError } from "@/lib/http";
@@ -55,7 +54,7 @@ export async function POST(req: NextRequest) {
     if (type !== "IT" && type !== "ERP") throw new HttpError(400, "Choose IT or ERP");
     const lists = await getMasterLists();
     if (!(type === "IT" ? lists.it_category : lists.erp_category).includes(d.category)) throw new HttpError(400, "Invalid category");
-    if (!(PRIORITIES as readonly string[]).includes(d.priority)) throw new HttpError(400, "Invalid priority");
+    if (!lists.priority.includes(d.priority)) throw new HttpError(400, "Invalid priority");
     if (!lists.unit.includes(d.unit) || !lists.department.includes(d.department))
       throw new HttpError(400, "Please select your unit and department");
     const description = clean(d.description, 5000);

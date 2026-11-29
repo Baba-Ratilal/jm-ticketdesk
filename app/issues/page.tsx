@@ -7,13 +7,15 @@ import BulkBar from "@/components/BulkBar";
 import { PriorityBadge, StatusBadge, TypeBadge } from "@/components/Badges";
 import Icon from "@/components/Icon";
 import Kanban from "@/components/Kanban";
+import { useMasters } from "@/lib/useMasters";
 import { api } from "@/lib/api";
-import { fmtDate, fmtDay, PRIORITIES, STATUSES, type Issue } from "@/lib/constants";
+import { fmtDate, fmtDay, STATUSES, type Issue } from "@/lib/constants";
 
 type Staff = { id: string; full_name: string | null; login_id: string | null };
 const DONE_DAYS = 30;
 
 function Issues() {
+  const lists = useMasters();
   const isAdmin = useProfile()?.role === "admin";
   const [issues, setIssues] = useState<Issue[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -109,7 +111,7 @@ function Issues() {
         </select>
         <select className="in sel" aria-label="Priority" value={fPriority} onChange={(e) => setFPriority(e.target.value)}>
           <option value="">Any priority</option>
-          {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+          {lists.priority.map((p) => <option key={p}>{p}</option>)}
         </select>
         <select className="in sel" aria-label="Owner" value={fAssignee} onChange={(e) => setFAssignee(e.target.value)}>
           <option value="">Any owner</option>

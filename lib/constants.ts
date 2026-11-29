@@ -47,7 +47,7 @@ export type Ticket = {
   ticket_no: number;
   type: "IT" | "ERP";
   category: string;
-  priority: (typeof PRIORITIES)[number];
+  priority: string;
   status: (typeof STATUSES)[number];
   title: string;
   description: string;
@@ -93,7 +93,7 @@ export type Issue = {
   type: "IT" | "ERP";
   title: string;
   description: string;
-  priority: (typeof PRIORITIES)[number];
+  priority: string;
   status: (typeof STATUSES)[number];
   erp_module: string | null;
   created_by: string;
