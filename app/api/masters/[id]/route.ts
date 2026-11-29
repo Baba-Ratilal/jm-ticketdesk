@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** Where each list's value is copied as text, so a rename can update the existing records too. */
 const USED_IN: Record<MasterKind, { table: string; col: string; where?: string }[]> = {
   unit: [{ table: "dbo.tickets", col: "unit" }, { table: "dbo.users", col: "unit" }, { table: "dbo.device_request_items", col: "unit" }],
-  department: [{ table: "dbo.tickets", col: "department" }, { table: "dbo.users", col: "department" }, { table: "dbo.device_request_items", col: "department" }],
+  department: [{ table: "dbo.tasks", col: "department" }, { table: "dbo.tickets", col: "department" }, { table: "dbo.users", col: "department" }, { table: "dbo.device_request_items", col: "department" }],
   designation: [{ table: "dbo.users", col: "designation" }, { table: "dbo.device_request_items", col: "designation" }],
   it_category: [{ table: "dbo.tickets", col: "category", where: "type='IT'" }],
   erp_category: [{ table: "dbo.tickets", col: "category", where: "type='ERP'" }],

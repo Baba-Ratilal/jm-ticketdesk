@@ -10,7 +10,7 @@ import { useMasters } from "@/lib/useMasters";
 import { type PersonLite, type Task, type TaskEvent } from "@/lib/tasks";
 
 type View = "mine" | "given" | "team" | "all";
-type Data = { items: Task[]; people: PersonLite[]; team: PersonLite[]; isManager: boolean; isAdmin: boolean; me: string; sources: string[] };
+type Data = { items: Task[]; people: PersonLite[]; team: PersonLite[]; isManager: boolean; isAdmin: boolean; me: string; sources: string[]; departments: string[] };
 
 const VIEW_LABEL: Record<View, string> = { mine: "My tasks", given: "Tasks I gave", team: "My team", all: "Everyone" };
 /** Still being worked on: anything except Done and Not mine (so statuses the admin adds count as open). */
@@ -24,10 +24,11 @@ function Tasks() {
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("active");
   const [fSource, setFSource] = useState("");
+  const [fDept, setFDept] = useState("");
   const [fPerson, setFPerson] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
-  const [add, setAdd] = useState({ task: "", assigned_to: "", source: "", target_on: "" });
+  const [add, setAdd] = useState({ task: "", assigned_to: "", source: "", department: "", target_on: "" });
   const [adding, setAdding] = useState(false);
   const [addErr, setAddErr] = useState("");
 
@@ -81,7 +82,7 @@ function Tasks() {
     setAdding(true);
     try {
       await api("/api/tasks", { method: "POST", body: JSON.stringify(add) });
-      setAdd({ task: "", assigned_to: add.assigned_to, source: add.source, target_on: "" }); // keep person + source for the next one
+      setAdd({ task: "", assigned_to: add.assigned_to, source: add.source, department: add.department, target_on: "" }); // keep person, source and department for the next one
       await load();
     } catch (err: any) {
       setAddErr(err.message);
@@ -99,6 +100,7 @@ function Tasks() {
     if (fStatus === "notarget" && !(isOpen(t) && !t.target_on)) return false;
     if (lists.task_status.includes(fStatus) && t.status !== fStatus) return false;
     if (fSource && t.source !== fSource) return false;
+    if (fDept && t.department !== fDept) return false;
     if (q && !`${t.task_no} ${t.task} ${t.assignee_name} ${t.assigner_name} ${t.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
   });
@@ -137,6 +139,12 @@ function Tasks() {
               {d.sources.map((s) => <option key={s}>{s}</option>)}
             </select>
           </label>
+          <label className="lbl">Department
+            <select className="in sel" style={{ width: "100%" }} value={add.department} onChange={(e) => setAdd({ ...add, department: e.target.value })}>
+              <option value="">Same as the person</option>
+              {d.departments.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </label>
           <label className="lbl">Target date
             <input className="in" type="date" min={today} value={add.target_on} onChange={(e) => setAdd({ ...add, target_on: e.target.value })} />
           </label>
@@ -162,6 +170,10 @@ function Tasks() {
           <option value="">Any source</option>
           {d.sources.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <select className="in sel" aria-label="Department" value={fDept} onChange={(e) => setFDept(e.target.value)}>
+          <option value="">Any department</option>
+          {d.departments.map((s) => <option key={s}>{s}</option>)}
+        </select>
         {(view === "team" || view === "all") && (
           <select className="in sel" aria-label="Person" value={fPerson} onChange={(e) => setFPerson(e.target.value)}>
             <option value="">{view === "team" ? "Whole team" : "Everyone"}</option>
@@ -174,9 +186,9 @@ function Tasks() {
         <div className="card empty"><b>No tasks here</b><p>Add one above, or change the filters.</p></div>
       ) : (
         <div className="card tw">
-          <table className="tbl stack" style={{ minWidth: 980 }}>
+          <table className="tbl stack" style={{ minWidth: 1080 }}>
             <thead>
-              <tr><th>#</th><th>Task</th><th>Given</th><th>For</th><th>By</th><th>Source</th><th>Target date</th><th>Status</th><th>Remark</th><th></th></tr>
+              <tr><th>#</th><th>Task</th><th>Given</th><th>For</th><th>By</th><th>Source</th><th>Department</th><th>Target date</th><th>Status</th><th>Remark</th><th></th></tr>
             </thead>
             <tbody>
               {shown.map((t) => {
@@ -204,6 +216,7 @@ function Tasks() {
                       </td>
                       <td data-l="By">{t.assigned_by === d.me ? "Me" : t.assigner_name}</td>
                       <td data-l="Source">{t.source || <span className="meta">—</span>}</td>
+                      <td data-l="Department">{t.department || <span className="meta">—</span>}</td>
                       <td data-l="Target date" style={{ whiteSpace: "nowrap" }}>
                         {t.history.length > 0 && (
                           <div className="meta" style={{ marginBottom: 2 }}>
@@ -250,7 +263,7 @@ function Tasks() {
                     </tr>
                     {open === t.id && (
                       <tr>
-                        <td colSpan={10} style={{ background: "var(--surface-2)" }}>
+                        <td colSpan={11} style={{ background: "var(--surface-2)" }}>
                           {events.length === 0 ? <span className="meta">No changes yet.</span> : (
                             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
                               {events.map((e) => (

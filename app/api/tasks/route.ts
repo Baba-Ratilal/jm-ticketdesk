@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
       ? await query<{ id: string; name: string }>(
           `${TEAM_CTE} SELECT u.id, COALESCE(NULLIF(u.full_name,''), u.login_id) AS name FROM dbo.users u WHERE u.id IN (SELECT id FROM team) AND u.active=1 ORDER BY 2 ${TEAM_OPT}`, { me: me.id })
       : [];
-    return { items, people, team, isManager: teamSize > 0, isAdmin, me: me.id, sources: (await getMasterLists()).task_source };
+    return { items, people, team, isManager: teamSize > 0, isAdmin, me: me.id, sources: (await getMasterLists()).task_source, departments: (await getMasterLists()).department };
   });
 }
 
@@ -57,12 +57,16 @@ export async function POST(req: NextRequest) {
     if (!to) throw new HttpError(400, "Choose an active person");
     const source = String(d.source ?? "").trim();
     if (source && !(await getMasterLists()).task_source.includes(source)) throw new HttpError(400, "Choose the source from the list");
+    // department: chosen from the list; if left blank it is the department of the person the task is given to
+    let department = String(d.department ?? "").trim();
+    if (department && !(await getMasterLists()).department.includes(department)) throw new HttpError(400, "Choose the department from the list");
     const target = d.target_on ? String(d.target_on) : null;
     if (target && !DATE_RE.test(target)) throw new HttpError(400, "Invalid target date");
     const [row] = await query<{ id: string }>(
-      `INSERT INTO dbo.tasks (task, assigned_to, assigned_by, source, target_date)
-       OUTPUT INSERTED.id VALUES (@task, @to, @me, @source, @target)`,
-      { task, to: d.assigned_to, me: me.id, source: source || null, target }
+      `INSERT INTO dbo.tasks (task, assigned_to, assigned_by, source, target_date, department)
+       OUTPUT INSERTED.id
+       SELECT @task, @to, @me, @source, @target, COALESCE(NULLIF(@dept, ''), (SELECT department FROM dbo.users WHERE id=@to))`,
+      { task, to: d.assigned_to, me: me.id, source: source || null, target, dept: department }
     );
     await logTaskEvent(row.id, me.id, "created", null, target);
     return { id: row.id };

@@ -13,7 +13,7 @@ export const TEAM_CTE = `;WITH team AS (
 export const TEAM_OPT = "OPTION (MAXRECURSION 30)";
 
 export const TASK_SELECT = `SELECT t.id, t.task_no, t.task, CONVERT(varchar(10), t.given_date, 23) AS given_on,
-       t.assigned_to, a.full_name AS assignee_name, t.assigned_by, b.full_name AS assigner_name, t.source,
+       t.assigned_to, a.full_name AS assignee_name, t.assigned_by, b.full_name AS assigner_name, t.source, t.department,
        CONVERT(varchar(10), t.target_date, 23) AS target_on, t.status, t.remark, CONVERT(varchar(10), t.done_date, 23) AS done_on
   FROM dbo.tasks t JOIN dbo.users a ON a.id = t.assigned_to JOIN dbo.users b ON b.id = t.assigned_by`;
 

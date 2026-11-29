@@ -13,6 +13,7 @@ export type Task = {
   assigned_by: string;
   assigner_name: string | null;
   source: string | null;
+  department: string | null;
   target_on: string | null;
   status: TaskStatus;
   remark: string | null;

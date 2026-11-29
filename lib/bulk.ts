@@ -30,7 +30,7 @@ const COLS: Record<BulkKind, Col[]> = {
   ],
   tasks: [
     { h: "Task No", w: 9 }, { h: "Task", w: 70 }, { h: "Given Date", w: 13 }, { h: "Assigned To (User ID)", w: 22 }, { h: "Assigned By (User ID)", w: 22 },
-    { h: "Source", w: 22 }, { h: "Target Date", w: 13 }, { h: "Status", w: 12 }, { h: "Remark", w: 40 },
+    { h: "Source", w: 22 }, { h: "Department", w: 22 }, { h: "Target Date", w: 13 }, { h: "Status", w: 12 }, { h: "Remark", w: 40 },
   ],
   managers: [
     { h: "User ID", w: 16 }, { h: "Full Name", w: 28 }, { h: "Phone", w: 16 }, { h: "Email", w: 30 }, { h: "Unit", w: 14 },
@@ -76,11 +76,11 @@ export async function exportRows(kind: BulkKind, me: { id: string; role: string 
     const rows = await query<any>(
       `${TEAM_CTE}
        SELECT t.task_no, t.task, CONVERT(varchar(10), t.given_date, 23) AS given_on, a.login_id AS a_login, a.full_name AS a_name,
-              b.login_id AS b_login, b.full_name AS b_name, t.source, CONVERT(varchar(10), t.target_date, 23) AS target_on, t.status, t.remark
+              b.login_id AS b_login, b.full_name AS b_name, t.source, t.department, CONVERT(varchar(10), t.target_date, 23) AS target_on, t.status, t.remark
          FROM dbo.tasks t JOIN dbo.users a ON a.id = t.assigned_to JOIN dbo.users b ON b.id = t.assigned_by
         ${me.role === "admin" ? "" : "WHERE t.assigned_to=@me OR t.assigned_by=@me OR t.assigned_to IN (SELECT id FROM team)"}
         ORDER BY t.task_no ${TEAM_OPT}`, { me: me.id });
-    return rows.map((r) => [Number(r.task_no), r.task, toDate(ymd(r.given_on)), who(r.a_login, r.a_name), who(r.b_login, r.b_name), r.source, toDate(ymd(r.target_on)), r.status, r.remark]);
+    return rows.map((r) => [Number(r.task_no), r.task, toDate(ymd(r.given_on)), who(r.a_login, r.a_name), who(r.b_login, r.b_name), r.source, r.department, toDate(ymd(r.target_on)), r.status, r.remark]);
   }
   if (kind === "managers") {
     const rows = await query<any>(
@@ -154,7 +154,7 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
       add("Unit", lists.unit.join(", "));
       add("Department", lists.department.join(", "));
     }
-    if (lists && kind === "tasks") add("Source", lists.task_source.join(", "));
+    if (lists && kind === "tasks") { add("Source", lists.task_source.join(", ")); add("Department", lists.department.join(", ")); }
     if (lists && (kind === "tickets" || kind === "issues")) add("ERP Module", lists.erp_module.join(", "));
   }
   return Buffer.from(await wb.xlsx.writeBuffer());
@@ -251,6 +251,8 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
       const byRaw = get("Assigned By (User ID)");
       const by = byRaw ? find(byRaw, false) : undefined;
       if (byRaw && !by) errs.push(`Assigned By "${byRaw}" is not an active user`);
+      const dept = get("Department");
+      if (dept && !lists.department.includes(dept)) errs.push(`Department "${dept}" is not in the Masters list`);
       const source = get("Source");
       if (source && !lists.task_source.includes(source)) errs.push(`Source "${source}" is not in the Masters list`);
       const status = pick(get("Status") || "Open", lists.task_status);
@@ -258,7 +260,7 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
       const given = parseDate(get("Given Date"), "Given Date", errs) || today();
       if (given > today()) errs.push("Given Date cannot be in the future");
       const target = parseDate(get("Target Date"), "Target Date", errs);
-      out.push({ task, to: to?.id, by: by?.id ?? me.id, source: source || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
+      out.push({ task, to: to?.id, by: by?.id ?? me.id, source: source || null, dept: dept || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
       if (errs.length) errors.push(...errs.map((e) => `Row ${n}: ${e}`));
     }
     if (errors.length) return { count: 0, errors: errors.slice(0, 60) };
@@ -266,11 +268,11 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
     await query(
       `SET XACT_ABORT ON; BEGIN TRAN;
        DECLARE @ids TABLE (id UNIQUEIDENTIFIER);
-       INSERT INTO dbo.tasks (task, given_date, assigned_to, assigned_by, source, target_date, status, remark, done_date)
+       INSERT INTO dbo.tasks (task, given_date, assigned_to, assigned_by, source, department, target_date, status, remark, done_date)
        OUTPUT INSERTED.id INTO @ids
-       SELECT task, given, [to], [by], source, target, status, remark, done
-         FROM OPENJSON(@rows) WITH (task nvarchar(1000) '$.task', given date '$.given', [to] uniqueidentifier '$.to', [by] uniqueidentifier '$.by', source nvarchar(100) '$.source',
-              target date '$.target', status nvarchar(20) '$.status', remark nvarchar(1000) '$.remark', done date '$.done');
+       SELECT task, given, [to], [by], source, COALESCE(NULLIF(dept, ''), (SELECT department FROM dbo.users WHERE id=[to])), target, status, remark, done
+         FROM OPENJSON(@rows) WITH (task nvarchar(1000) '$.task', given date '$.given', [to] uniqueidentifier '$.to', [by] uniqueidentifier '$.by', source nvarchar(100) '$.source', dept nvarchar(100) '$.dept',
+              target date '$.target', status nvarchar(40) '$.status', remark nvarchar(1000) '$.remark', done date '$.done');
        INSERT INTO dbo.task_events (task_id, actor_id, kind, old_value, new_value) SELECT id, @me, 'created', NULL, 'Imported from Excel' FROM @ids;
        COMMIT;`,
       { rows: JSON.stringify(out), me: me.id }

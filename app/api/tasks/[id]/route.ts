@@ -68,7 +68,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
     // admin only: the locked fields
-    if (b.task !== undefined || b.assigned_to !== undefined || b.source !== undefined) {
+    if (b.task !== undefined || b.assigned_to !== undefined || b.source !== undefined || b.department !== undefined) {
       if (!isAdmin) throw new HttpError(403, "Only an admin can edit a task");
       if (b.task !== undefined) {
         const task = String(b.task).trim().slice(0, 1000);
@@ -82,6 +82,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         if (!u) throw new HttpError(400, "Choose an active person");
         sets.push("assigned_to=@to"); p.to = b.assigned_to;
         await logTaskEvent(id, me.id, "edited", "reassigned", u.full_name);
+      }
+      if (b.department !== undefined) {
+        const dp = String(b.department ?? "").trim();
+        if (dp && !(await getMasterLists()).department.includes(dp)) throw new HttpError(400, "Choose the department from the list");
+        sets.push("department=@dept"); p.dept = dp || null;
       }
       if (b.source !== undefined) {
         const s = String(b.source ?? "").trim();

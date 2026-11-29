@@ -286,6 +286,7 @@ No SQL script is needed for this version.
   - A status you add counts as an **open** task (only *Done* and *Not mine* are closed). A priority you add is shown like *Medium* and is not counted as urgent.
   - Device request form: mobile type and laptop / PC are dropdowns from the lists (the laptop box used to be free text).
   - Roles: User / IT team / Admin are fixed (permissions are built in); the admin can change only the **names shown on screen**.
+- **Department on tasks:** new *Department* column, dropdown and filter (and in the Excel export / import). Leave it blank and it takes the department of the person the task is given to; a manager who looks after several departments picks the department per task. **Run `deploy\upgrade-task-department.sql` in SSMS before updating** (safe to run again; fills old tasks from the assignee's department). The COO seeing every manager's team needs no extra setup: set each manager's *Reports To* to the COO on the Users page or in the managers Excel sheet, and the COO's Overview / Tasks "Team" view then covers everyone below, at any depth.
 
 ## A name instead of the IP (DNS)
 
