@@ -25,6 +25,7 @@ export default function AppShell({
   const router = useRouter();
   const path = usePathname();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const roleLabels = useRoleLabels();
 
   useEffect(() => {
     api<Profile>("/api/me")
@@ -43,7 +44,6 @@ export default function AppShell({
     );
   }
 
-  const roleLabels = useRoleLabels();
   const isAdmin = profile.role === "admin";
   const isStaff = profile.role !== "user";
   // the Support area (ticketing) has its own menu; everything else is the task manager
