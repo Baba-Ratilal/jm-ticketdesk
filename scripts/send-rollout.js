@@ -3,31 +3,70 @@
 // still names which user ID it is for).
 //
 // Usage on the server, in the app folder:
-//   node --env-file=.env.local scripts/send-rollout.js Admin@123           send for real
-//   node --env-file=.env.local scripts/send-rollout.js Admin@123 --dry     preview only
-//   node --env-file=.env.local scripts/send-rollout.js Admin@123 --to=you@jmaluminium.com   send everyone's mail to you (dry-test with real content)
+//   node --env-file=.env.local scripts/send-rollout.js Admin@123                              send for real (no attachment)
+//   node --env-file=.env.local scripts/send-rollout.js Admin@123 --attach=D:\apps\training.pptx    send for real with that file attached to every mail
+//   node --env-file=.env.local scripts/send-rollout.js Admin@123 --dry                        preview only
+//   node --env-file=.env.local scripts/send-rollout.js Admin@123 --to=you@jmaluminium.com     send everyone's mail to you (dry-test with real content)
 //
 // Needs MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET and MS_SENDER in .env.local (same vars
 // the daily digest uses). Pair this with scripts/reset-everyone.js, which sets the password
 // itself — this only tells people what it is.
+//
+// The attachment is read once at startup and reused for every recipient. Microsoft Graph
+// caps a single sendMail request at 4 MB over the wire, which means an attachment up to
+// ~3 MB (base64 inflates by about 33%). Bigger than that and the script refuses — export
+// the PPT with "Save as, PowerPoint" and smaller pictures.
 
+const fs = require("fs");
+const path = require("path");
 const { query, closePool } = require("../lib/dbcore");
 
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry");
 const TO_OVERRIDE = (args.find((a) => a.startsWith("--to=")) || "").slice(5);
+const ATTACH_PATH = (args.find((a) => a.startsWith("--attach=")) || "").slice(9);
 const STARTER = (args.find((a) => !a.startsWith("--")) || "").trim();
 const APP_URL = (process.env.NEXTAUTH_URL || "http://192.168.1.5:3000").replace(/\/$/, "");
 const SENDER_NAME = "Rushab Mutha";
 const log = (...a) => console.log(new Date().toISOString().replace("T", " ").slice(0, 19), ...a);
 
 if (!STARTER) {
-  console.log("Usage: node --env-file=.env.local scripts/send-rollout.js <starter-password> [--dry] [--to=one@address]");
+  console.log("Usage: node --env-file=.env.local scripts/send-rollout.js <starter-password> [--dry] [--to=one@address] [--attach=path\\to\\file]");
   process.exit(1);
 }
 if (!DRY && !TO_OVERRIDE && !process.env.MS_TENANT_ID) {
   console.log("Set MS_TENANT_ID / MS_CLIENT_ID / MS_CLIENT_SECRET / MS_SENDER in .env.local first (same vars the daily digest uses).");
   process.exit(1);
+}
+
+// Read the attachment once (same bytes reused for every recipient).
+const MIME_BY_EXT = {
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+};
+let attachment = null;
+if (ATTACH_PATH) {
+  if (!fs.existsSync(ATTACH_PATH)) { console.log(`Attachment not found: ${ATTACH_PATH}`); process.exit(1); }
+  const buf = fs.readFileSync(ATTACH_PATH);
+  if (buf.length > 3 * 1024 * 1024) {
+    console.log(`Attachment is ${(buf.length/1024/1024).toFixed(2)} MB — too big for Graph sendMail (3 MB limit per request).`);
+    console.log("Export the PPT smaller (Slides › Download › PowerPoint; or shrink the images), or put the file on a shared drive and link to it in the mail body instead.");
+    process.exit(1);
+  }
+  const ext = path.extname(ATTACH_PATH).toLowerCase();
+  attachment = {
+    "@odata.type": "#microsoft.graph.fileAttachment",
+    name: path.basename(ATTACH_PATH),
+    contentType: MIME_BY_EXT[ext] || "application/octet-stream",
+    contentBytes: buf.toString("base64"),
+  };
+  console.log(`Attaching ${attachment.name} (${(buf.length/1024).toFixed(0)} KB) to every mail.`);
 }
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -52,13 +91,16 @@ async function token() {
 }
 
 async function send(to, subject, html) {
+  const message = {
+    subject,
+    body: { contentType: "HTML", content: html },
+    toRecipients: [{ emailAddress: { address: to } }],
+  };
+  if (attachment) message.attachments = [attachment];
   const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(process.env.MS_SENDER)}/sendMail`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      message: { subject, body: { contentType: "HTML", content: html }, toRecipients: [{ emailAddress: { address: to } }] },
-      saveToSentItems: true,
-    }),
+    body: JSON.stringify({ message, saveToSentItems: true }),
   });
   if (!res.ok) throw new Error(`Graph sendMail (${res.status}): ${await res.text()}`);
 }
@@ -111,6 +153,7 @@ function bodyHtml(p) {
     console.log("");
     console.log(`To:      ${TO_OVERRIDE || withMail[0]?.email || "(no users)"}`);
     console.log(`Subject: You're on To Do Desk — your user ID and starter password`);
+    console.log(`Attach:  ${attachment ? `${attachment.name}` : "(none)"}`);
     console.log("");
     console.log(bodyHtml(withMail[0] || { login_id: "ra005", full_name: "Sample User" }));
     await closePool();
