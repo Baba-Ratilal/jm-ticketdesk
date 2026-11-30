@@ -25,13 +25,14 @@ const args = process.argv.slice(2);
 const DRY = args.includes("--dry");
 const TO_OVERRIDE = (args.find((a) => a.startsWith("--to=")) || "").slice(5);
 const ATTACH_PATH = (args.find((a) => a.startsWith("--attach=")) || "").slice(9);
+const LIMIT = Number((args.find((a) => a.startsWith("--limit=")) || "").slice(8)) || 0;
 const STARTER = (args.find((a) => !a.startsWith("--")) || "").trim();
 const APP_URL = (process.env.NEXTAUTH_URL || "http://192.168.1.5:3000").replace(/\/$/, "");
 const SENDER_NAME = "Rushab Mutha";
 const log = (...a) => console.log(new Date().toISOString().replace("T", " ").slice(0, 19), ...a);
 
 if (!STARTER) {
-  console.log("Usage: node --env-file=.env.local scripts/send-rollout.js <starter-password> [--dry] [--to=one@address] [--attach=path\\to\\file]");
+  console.log("Usage: node --env-file=.env.local scripts/send-rollout.js <starter-password> [--dry] [--to=one@address] [--attach=path\\to\\file] [--limit=N]");
   process.exit(1);
 }
 if (!DRY && !TO_OVERRIDE && !process.env.MS_TENANT_ID) {
@@ -148,6 +149,8 @@ function bodyHtml(p) {
     log("No email (skipped) — add it on the Users page and re-run for them:");
     for (const p of noMail) log(`  ${p.login_id}  ${p.full_name || ""}`);
   }
+  const recipients = LIMIT > 0 ? withMail.slice(0, LIMIT) : withMail;
+  if (LIMIT > 0) log(`--limit=${LIMIT} — only the first ${recipients.length} of ${withMail.length} will be sent to.`);
   if (DRY) {
     log("Dry run — nothing was sent. Sample first mail below:");
     console.log("");
@@ -161,7 +164,7 @@ function bodyHtml(p) {
   }
 
   let ok = 0, fail = 0;
-  for (const p of withMail) {
+  for (const p of recipients) {
     const dest = TO_OVERRIDE || p.email;
     try {
       await send(dest, "You're on To Do Desk — your user ID and starter password", bodyHtml(p));
@@ -173,6 +176,6 @@ function bodyHtml(p) {
     }
     await new Promise((r) => setTimeout(r, 400)); // stay under Graph's per-second limits
   }
-  log(`Done. Sent: ${ok}. Failed: ${fail}. Skipped (no email): ${noMail.length}.`);
+  log(`Done. Sent: ${ok}. Failed: ${fail}. Skipped (no email): ${noMail.length}.${LIMIT > 0 ? ` Remaining (not sent due to --limit=${LIMIT}): ${Math.max(0, withMail.length - recipients.length)}.` : ""}`);
   await closePool();
 })().catch((e) => { console.error("Rollout mail failed:", e.message); process.exit(1); });
