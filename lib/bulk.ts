@@ -407,7 +407,6 @@ async function importPeople(
   );
   const byLogin = new Map(everyone.filter((u) => u.login_id).map((u) => [u.login_id!.toLowerCase(), u]));
   const loginOf = new Map(everyone.map((u) => [u.id, (u.login_id || "").toLowerCase()]));
-  const emails = new Map(everyone.filter((u) => u.email).map((u) => [u.email!.toLowerCase(), (u.login_id || "").toLowerCase()]));
   const sheetIds = new Set(rows.map((r) => r.get("User ID").toLowerCase()).filter(Boolean));
   const errors: string[] = [];
   const out: any[] = [];
@@ -432,8 +431,7 @@ async function importPeople(
     const email = get("Email").toLowerCase();
     if (email) {
       if (!EMAIL_RE.test(email)) errs.push(`Email "${email}" is not valid`);
-      else if (emails.has(email) && emails.get(email) !== login) errs.push(`Email ${email} already belongs to "${emails.get(email)}"`);
-      else emails.set(email, login);
+      // the same email may be shared by several people, so no duplicate check
     }
     const unit = get("Unit").slice(0, 100), dept = get("Department").slice(0, 100), desig = get("Designation").slice(0, 100);
     for (const [kind, v, list] of [["unit", unit, lists.unit], ["department", dept, lists.department], ["designation", desig, lists.designation]] as const) {

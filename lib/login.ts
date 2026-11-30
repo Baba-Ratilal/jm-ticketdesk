@@ -105,10 +105,10 @@ export async function issueOtp(u: LoginUser): Promise<Issued> {
   try {
     await sendMail(
       u.email,
-      `Your JM To-Do Manager sign-in code: ${code}`,
+      `JM To-Do Manager sign-in code for ${u.login_id}: ${code}`,
       `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;color:#0f172a">
          <h2 style="margin:0 0 8px">Your sign-in code</h2>
-         <p style="margin:0 0 14px;color:#475569">Hello ${esc(u.full_name || u.login_id)}, enter this code to finish signing in. It works once and expires in ${OTP_MINUTES} minutes.</p>
+         <p style="margin:0 0 14px;color:#475569">Hello ${esc(u.full_name || u.login_id)} (user ID <b>${esc(u.login_id)}</b>), enter this code to finish signing in. It works once and expires in ${OTP_MINUTES} minutes.</p>
          <p style="font-size:32px;letter-spacing:8px;font-weight:700;margin:0 0 14px">${code}</p>
          <p style="color:#64748b;font-size:13px">If you did not try to sign in, ignore this email and tell IT — someone may know your password.</p>
        </div>`

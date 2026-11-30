@@ -30,7 +30,7 @@ export function emailConfigured() {
 
 export async function sendMail(to: string | string[], subject: string, html: string) {
   if (!emailConfigured()) return { skipped: true };
-  const recipients = (Array.isArray(to) ? to : [to]).filter(Boolean);
+  const recipients = [...new Set((Array.isArray(to) ? to : [to]).filter(Boolean).map((a) => a.toLowerCase()))]; // one mail per address, even if two people share it
   if (!recipients.length) return { skipped: true };
 
   const token = await getToken();

@@ -54,10 +54,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     if (body.email !== undefined) {
       const e = String(body.email ?? "").trim().toLowerCase();
       if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new HttpError(400, "Enter a valid email address");
-      if (e) {
-        const [dup] = await query("SELECT id FROM dbo.users WHERE email=@e AND id<>@id", { e, id: params.id });
-        if (dup) throw new HttpError(409, "Another user already has that email");
-      }
+      // the same email may be used by two or three people (shared mailbox): sign-in is by user ID, and each code names its user ID
       newEmail = e || null;
     }
 

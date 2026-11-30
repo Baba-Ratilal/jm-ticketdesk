@@ -27,7 +27,7 @@ CREATE TABLE dbo.users (
   last_login  DATETIME2        NULL
 );
 CREATE UNIQUE INDEX UX_users_login_id ON dbo.users(login_id) WHERE login_id IS NOT NULL;
-CREATE UNIQUE INDEX UX_users_email    ON dbo.users(email)    WHERE email    IS NOT NULL;
+CREATE INDEX IX_users_email ON dbo.users(email) WHERE email IS NOT NULL;   -- not unique: a shared mailbox is allowed
 GO
 
 CREATE TABLE dbo.tickets (
