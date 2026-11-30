@@ -12,29 +12,61 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"pw" | "otp">("pw");
+  const [code, setCode] = useState("");
+  const [sentTo, setSentTo] = useState("");
 
   useEffect(() => {
     // already signed in? go straight to the app
     api("/api/me").then(() => router.replace("/")).catch(() => {});
   }, [router]);
 
+  async function finish(otp: string) {
+    const res = await signIn("credentials", { loginId, password, otp, redirect: false });
+    if (res?.ok && !res.error) {
+      router.replace("/");
+      return;
+    }
+    setError(
+      res?.error === "LOCKED" ? "Too many wrong attempts. This account is locked for 15 minutes — try again later or ask IT."
+      : res?.error === "RATE_LIMITED" ? "Too many attempts. Wait a few minutes and try again."
+      : res?.error === "OTP_INVALID" ? "That code is wrong or has expired. Check the email, or go back and ask for a new code."
+      : "Wrong user ID or password, or the account is disabled."
+    );
+    setBusy(false);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      const res = await signIn("credentials", { loginId, password, redirect: false });
-      if (res?.ok && !res.error) {
-        router.replace("/");
+      if (step === "otp") return await finish(code.trim());
+      // step 1: check the password; if a code is needed it is emailed now
+      const r = await api<{ otp: boolean; email?: string }>("/api/login/otp", { method: "POST", body: JSON.stringify({ loginId, password }) });
+      if (r.otp) {
+        setSentTo(r.email || "your email");
+        setStep("otp");
+        setCode("");
+        setBusy(false);
         return;
       }
-      setError(
-        res?.error === "LOCKED"
-          ? "Too many wrong attempts. This account is locked for 15 minutes — try again later or ask IT."
-          : "Wrong user ID or password, or the account is disabled."
-      );
-    } catch {
-      setError("Could not sign in. Please try again.");
+      await finish("");
+    } catch (e: any) {
+      setError(e?.message || "Could not sign in. Please try again.");
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setError("");
+    setBusy(true);
+    try {
+      const r = await api<{ email?: string }>("/api/login/otp", { method: "POST", body: JSON.stringify({ loginId, password }) });
+      setSentTo(r.email || sentTo);
+      setError("A new code has been sent.");
+    } catch (e: any) {
+      setError(e?.message || "Could not send a new code.");
     }
     setBusy(false);
   }
@@ -52,43 +84,71 @@ export default function LoginPage() {
 
         <form className="card pad form" onSubmit={submit}>
           <div>
-            <h2 style={{ fontSize: 18 }}>Sign in</h2>
-            <p className="sub" style={{ marginTop: 4 }}>Use your ERP user ID and password.</p>
+            <h2 style={{ fontSize: 18 }}>{step === "pw" ? "Sign in" : "Enter your sign-in code"}</h2>
+            <p className="sub" style={{ marginTop: 4 }}>{step === "pw" ? "Use your ERP user ID and password." : `We emailed a 6-digit code to ${sentTo}. It works for 10 minutes.`}</p>
           </div>
 
-          {error && <p className="alert bad">{error}</p>}
+          {error && <p className={`alert ${error.startsWith("A new code") ? "ok" : "bad"}`} role="alert">{error}</p>}
 
+          {step === "otp" ? (
+            <div>
+              <label className="lbl" htmlFor="f_otp">6-digit code</label>
+              <input
+                className="in"
+                id="f_otp"
+                name="otp"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                style={{ letterSpacing: 8, fontSize: 22, textAlign: "center" }}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+          ) : (
+            <>
           <div>
-            <label className="lbl" htmlFor="f_login">User ID</label>
-            <input
-              className="in"
-              id="f_login"
-              name="loginId"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoFocus
-              required
-              value={loginId}
-              onChange={(e) => setLoginId(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="lbl" htmlFor="f_pw">Password</label>
-            <input
-              className="in"
-              id="f_pw"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
+              <label className="lbl" htmlFor="f_login">User ID</label>
+              <input
+                className="in"
+                id="f_login"
+                name="loginId"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoFocus
+                required
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="lbl" htmlFor="f_pw">Password</label>
+              <input
+                className="in"
+                id="f_pw"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            </>
+          )}
 
           <button type="submit" disabled={busy} className="btn pri block" style={{ padding: "12px 14px" }}>
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? "Please wait…" : step === "otp" ? "Verify and sign in" : "Sign in"}
           </button>
+          {step === "otp" && (
+            <div className="acts" style={{ justifyContent: "space-between" }}>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => { setStep("pw"); setCode(""); setError(""); }}>← Back</button>
+              <button type="button" className="btn sm" disabled={busy} onClick={resend}>Send a new code</button>
+            </div>
+          )}
         </form>
       </div>
     </div>

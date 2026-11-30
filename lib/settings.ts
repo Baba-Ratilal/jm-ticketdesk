@@ -19,3 +19,12 @@ export async function setSetting(k: string, v: string | null) {
     { k, v }
   );
 }
+
+export async function getSetting(k: string): Promise<string | null> {
+  try {
+    const [r] = await query<{ v: string | null }>("SELECT v FROM dbo.settings WHERE k=@k", { k });
+    return r?.v ?? null;
+  } catch {
+    return null;
+  }
+}

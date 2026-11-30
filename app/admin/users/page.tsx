@@ -20,6 +20,7 @@ function Users() {
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState<{ IT: string | null; ERP: string | null; staff: { id: string; full_name: string | null; login_id: string | null }[] } | null>(null);
+  const [sec, setSec] = useState<{ mode: "off" | "admin" | "all"; mailReady: boolean; withoutEmail: number; total: number; envOff: boolean } | null>(null);
   const [secret, setSecret] = useState<{ who: string; loginId: string; password: string } | null>(null);
 
   async function load() {
@@ -29,7 +30,18 @@ function Users() {
   useEffect(() => {
     load();
     api<any>("/api/settings/auto-assign").then(setAuto).catch(() => {});
+    api<any>("/api/settings/security").then(setSec).catch(() => {});
   }, []);
+
+  async function saveSec(body: object, ok?: string) {
+    try {
+      setSec(await api("/api/settings/security", { method: "PUT", body: JSON.stringify(body) }));
+      if (ok) alert(ok);
+      load();
+    } catch (e: any) {
+      alert(e.message);
+    }
+  }
 
   async function saveAuto(type: "IT" | "ERP", id: string) {
     try {
@@ -99,6 +111,35 @@ function Users() {
       </div>
 
       <BulkBar kind="managers" label="people" isAdmin onImported={load} />
+
+      {sec && (
+        <div className="card pad form" style={{ marginBottom: 14 }}>
+          <div className="sec-h" style={{ marginBottom: 0 }}>Sign-in security</div>
+          <div className="grid2">
+            <div>
+              <label className="lbl" htmlFor="tf_mode">Sign-in code sent by email</label>
+              <select id="tf_mode" className="in sel" value={sec.mode} disabled={sec.envOff} onChange={(e) => saveSec({ mode: e.target.value })}>
+                <option value="off">Off (password only)</option>
+                <option value="admin">Admins only</option>
+                <option value="all">Everyone</option>
+              </select>
+            </div>
+            <div style={{ alignSelf: "end" }}>
+              <button
+                className="btn"
+                onClick={() => confirm("Everyone except you will have to choose a new password the next time they sign in. Continue?") && saveSec({ action: "force_password_change" }, "Done. Everyone else must now choose a new password at their next sign-in.")}
+              >
+                Make everyone change their password
+              </button>
+            </div>
+          </div>
+          <p className="fine">
+            After the password, a 6-digit code is emailed to the person (valid 10 minutes, one use). {sec.withoutEmail > 0 && <b>{sec.withoutEmail} of {sec.total} active people have no email address — they could not sign in once this is on for them; add their emails first (the managers Excel sheet has an Email column). </b>}
+            {!sec.mailReady && <b>Email is not set up on the server yet (MS_* values), so this cannot be switched on. </b>}
+            {sec.envOff && <b>Switched off by TWOFA_DISABLE in the server settings. </b>}
+          </p>
+        </div>
+      )}
 
       {auto && (
         <div className="card pad form" style={{ marginBottom: 14 }}>
