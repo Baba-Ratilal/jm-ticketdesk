@@ -120,7 +120,7 @@ function html(person, mine, pool, others, team, label) {
      ${teamBlock}
      <p style="margin:20px 0 0"><a href="${base}/work" style="display:inline-block;background:#0b6e75;color:#fff;text-decoration:none;font-weight:600;padding:9px 16px;border-radius:9px">Open My work</a></p>
    </td></tr>
-   <tr><td style="padding:12px 24px;border-top:1px solid #eef2f3;color:#72848a;font-size:12px">JM TicketDesk · sent automatically at 9 AM, 2 PM and 4 PM</td></tr>
+   <tr><td style="padding:12px 24px;border-top:1px solid #eef2f3;color:#72848a;font-size:12px">To Do Desk · sent automatically at 9 AM, 2 PM and 4 PM</td></tr>
   </table></td></tr></table></body></html>`;
 }
 

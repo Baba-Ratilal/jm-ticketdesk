@@ -2,7 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "JM To-Do Manager",
+  title: "To Do Desk",
   description: "IT & ERP support tickets — JM Aluminium",
 };
 

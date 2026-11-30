@@ -1,4 +1,7 @@
-# JM TicketDesk — Office Server Setup (Windows Server + SQL Server)
+# To Do Desk — Office Server Setup (Windows Server + SQL Server)
+
+> The app is called **To Do Desk** for users; the folders, database and Windows task on the server keep their original name "TicketDesk". Changing those would mean reinstalling, which is why they stay.
+
 
 This version runs entirely on your own server: **SQL Server** for data (signing in with **Windows authentication**, so no SQL password exists), a **folder** for screenshots, **ERP user ID + password** for login (the user list is copied from the ERP's Oracle database every night at 12 AM), and optionally **Outlook (Microsoft Graph)** for email alerts.
 
@@ -276,9 +279,9 @@ No SQL script is needed for this version.
 - **Overview:** my numbers, what I gave, and (for managers) the team with a team-member picker.
 - **Excel:** Tasks has Export for everyone (own visible tasks) and Import for admins (Task, Given Date, Assigned To, Assigned By, Source, Target Date, Status, Remark).
 
-## Update of 29 Nov 2026 (To-Do Manager)
+## Update of 29 Nov 2026 (To Do Desk)
 
-- The app is now called **JM To-Do Manager**.
+- The app is now called **To Do Desk** (was "JM To-Do Manager"). The sidebar, browser tab, sign-in page, and the From-name on every email all reflect the new name. The server task, the folder `D:\apps\ticketdesk`, and the database `TicketDesk` stay as they are.
 - New task status **Stuck - Need Help** (counts as open; managers see a *Stuck* number on the Overview). **Re-run `deploy\upgrade-tasks.sql` in SSMS before updating the app**: it is safe to run again, it adds the status and the extra *Task sources* (JM To Do List, Production Meeting, Customer Complaint …, editable under Masters).
 - Excel imports only ever **add** rows (tasks, tickets, issues, MOM). Existing rows are never changed or replaced.
 - **Tasks import is open to everyone** (template, import and export). Tasks imported by a normal user are always given *by that user* (the "Assigned By" column is ignored); only an admin can set it. Tickets, issues, MOM and the people sheet stay admin-only.

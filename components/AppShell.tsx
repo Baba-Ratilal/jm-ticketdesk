@@ -88,7 +88,7 @@ export default function AppShell({
         <aside className="side">
           <Link href="/" className="brand">
             <Logo width={160} />
-            <div className="bn">To-Do Manager</div>
+            <div className="bn">To Do Desk</div>
           </Link>
 
           <nav className="sn">
@@ -124,7 +124,7 @@ export default function AppShell({
           <div className="mtop">
             <div className="mb">
               <Logo width={54} />
-              <span>To-Do Manager</span>
+              <span>To Do Desk</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="av" title={profile.login_id || profile.email || ""}>

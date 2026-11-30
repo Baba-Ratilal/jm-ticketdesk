@@ -2,7 +2,7 @@
 
 Hello,
 
-We are putting a small internal helpdesk website (JM TicketDesk) on the office Windows Server. It is only used inside the company network. We need two things from you.
+We are putting a small internal helpdesk website (To Do Desk — internal project name "TicketDesk" on the server) on the office Windows Server. It is only used inside the company network. We need two things from you.
 
 **1. A DNS name**
 

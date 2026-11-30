@@ -77,7 +77,7 @@ export default function LoginPage() {
         <div className="loginhead">
           <Logo width={230} />
           <div>
-            <h1>To-Do Manager</h1>
+            <h1>To Do Desk</h1>
             <p className="sub">Tasks, tickets and meeting actions</p>
           </div>
         </div>

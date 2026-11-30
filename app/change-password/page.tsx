@@ -44,7 +44,7 @@ export default function ChangePasswordPage() {
         <div className="loginhead">
           <Logo width={180} />
           <div>
-            <h1>To-Do Manager</h1>
+            <h1>To Do Desk</h1>
             <p className="sub">{forced ? "Choose your own password to continue" : "Change your password"}</p>
           </div>
         </div>

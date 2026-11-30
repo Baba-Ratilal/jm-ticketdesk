@@ -112,7 +112,7 @@ const EXAMPLES_MGR: any[][] = [
 
 export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?: Awaited<ReturnType<typeof getMasterLists>>) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "JM To-Do Manager";
+  wb.creator = "To Do Desk";
   const ws = wb.addWorksheet(SHEET_NAME[kind], { views: [{ state: "frozen", ySplit: 1 }] });
   const cols = COLS[kind];
   ws.columns = cols.map((c) => ({ header: c.h, width: c.w }));

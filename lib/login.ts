@@ -105,7 +105,7 @@ export async function issueOtp(u: LoginUser): Promise<Issued> {
   try {
     await sendMail(
       u.email,
-      `JM To-Do Manager sign-in code for ${u.login_id}: ${code}`,
+      `To Do Desk sign-in code for ${u.login_id}: ${code}`,
       `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;color:#0f172a">
          <h2 style="margin:0 0 8px">Your sign-in code</h2>
          <p style="margin:0 0 14px;color:#475569">Hello ${esc(u.full_name || u.login_id)} (user ID <b>${esc(u.login_id)}</b>), enter this code to finish signing in. It works once and expires in ${OTP_MINUTES} minutes.</p>

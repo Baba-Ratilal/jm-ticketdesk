@@ -20,7 +20,7 @@ function layout(heading: string, intro: string, r: DeviceRequest, button: string
   return `<!doctype html><html><body style="margin:0;background:#f6f7fb;font-family:Segoe UI,Arial,sans-serif;color:#0f172a">
   <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
   <table width="640" cellpadding="0" cellspacing="0" style="max-width:640px;background:#fff;border-radius:16px;border:1px solid #e2e8f0">
-   <tr><td style="padding:20px 24px;border-bottom:1px solid #eef2f6"><span style="display:inline-block;background:#4f46e5;color:#fff;font-weight:700;border-radius:8px;padding:6px 9px;font-size:13px">JM</span> <span style="font-weight:600;margin-left:8px">JM To-Do Manager · Device requirement IT/MOB/01</span></td></tr>
+   <tr><td style="padding:20px 24px;border-bottom:1px solid #eef2f6"><span style="display:inline-block;background:#4f46e5;color:#fff;font-weight:700;border-radius:8px;padding:6px 9px;font-size:13px">JM</span> <span style="font-weight:600;margin-left:8px">To Do Desk · Device requirement IT/MOB/01</span></td></tr>
    <tr><td style="padding:24px">
     <h2 style="margin:0 0 6px;font-size:18px">${esc(heading)}</h2>
     <p style="margin:0 0 14px;color:#64748b;font-size:14px">Request #${r.req_no} · requested by ${esc(r.requester_name || "")} · needed by ${esc(r.requirement_on)}</p>
