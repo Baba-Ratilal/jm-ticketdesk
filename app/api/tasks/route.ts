@@ -4,6 +4,7 @@ import { handle, HttpError } from "@/lib/http";
 import { getMasterLists } from "@/lib/masters";
 import { requireUser } from "@/lib/server";
 import { attachHistory, logTaskEvent, TASK_SELECT, TEAM_CTE, TEAM_OPT } from "@/lib/tasks-server";
+import { notifyTaskAssignedInBackground } from "@/lib/task-notify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
       { task, to: d.assigned_to, me: me.id, source: source || null, target, dept: department }
     );
     await logTaskEvent(row.id, me.id, "created", null, target);
+    notifyTaskAssignedInBackground(row.id, me.id);
     return { id: row.id };
   });
 }

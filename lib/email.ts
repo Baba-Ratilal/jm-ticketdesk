@@ -54,7 +54,7 @@ const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Simple, clean HTML email layout. */
-export function emailTemplate(opts: { heading: string; lines: string[]; ticketUrl: string; ticketNo: number; title: string }) {
+export function emailTemplate(opts: { heading: string; lines: string[]; ticketUrl: string; ticketNo: number; title: string; buttonText?: string }) {
   return `<!doctype html><html><body style="margin:0;background:#f6f7fb;font-family:Segoe UI,Arial,sans-serif;color:#0f172a">
   <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
     <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0">
@@ -66,7 +66,7 @@ export function emailTemplate(opts: { heading: string; lines: string[]; ticketUr
         <h2 style="margin:0 0 6px;font-size:18px">${esc(opts.heading)}</h2>
         <p style="margin:0 0 16px;color:#64748b;font-size:14px">#${opts.ticketNo} · ${esc(opts.title)}</p>
         ${opts.lines.map((l) => `<p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:#334155">${l}</p>`).join("")}
-        <a href="${opts.ticketUrl}" style="display:inline-block;margin-top:12px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:10px">Open ticket</a>
+        <a href="${opts.ticketUrl}" style="display:inline-block;margin-top:12px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:10px">${esc(opts.buttonText || "Open ticket")}</a>
       </td></tr>
       <tr><td style="padding:14px 24px;border-top:1px solid #eef2f6;color:#94a3b8;font-size:12px">JM Aluminium · IT &amp; ERP support</td></tr>
     </table>

@@ -5,6 +5,7 @@ import { getMasterLists } from "@/lib/masters";
 import { requireAdmin, requireUser } from "@/lib/server";
 import { getMasterList } from "@/lib/masters";
 import { canSeeTask, istToday, logTaskEvent } from "@/lib/tasks-server";
+import { notifyTaskAssignedInBackground } from "@/lib/task-notify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     const isAssignee = t.assigned_to === me.id;
     const sets: string[] = [];
     const p: Record<string, unknown> = { id };
+    let reassignedTo: string | null = null;
 
     if (b.status !== undefined) {
       if (!isAssignee && !isAdmin) throw new HttpError(403, "Only the person the task is given to can change its status");
@@ -80,8 +82,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         if (!isGuid(String(b.assigned_to))) throw new HttpError(400, "Choose a person");
         const [u] = await query<{ full_name: string }>("SELECT full_name FROM dbo.users WHERE id=@id AND active=1", { id: b.assigned_to });
         if (!u) throw new HttpError(400, "Choose an active person");
+        const reassigned = b.assigned_to !== t.assigned_to;
         sets.push("assigned_to=@to"); p.to = b.assigned_to;
         await logTaskEvent(id, me.id, "edited", "reassigned", u.full_name);
+        if (reassigned) reassignedTo = b.assigned_to;
       }
       if (b.department !== undefined) {
         const dp = String(b.department ?? "").trim();
@@ -95,6 +99,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
     if (sets.length) await query(`UPDATE dbo.tasks SET ${sets.join(", ")}, updated_at=SYSUTCDATETIME() WHERE id=@id`, p);
+    if (reassignedTo) notifyTaskAssignedInBackground(id, me.id);
     return { ok: true };
   });
 }

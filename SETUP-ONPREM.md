@@ -305,6 +305,13 @@ No SQL script is needed for this version.
 - **Headers:** a Content-Security-Policy, Permissions-Policy and the other standard security headers are now sent on every page; HSTS is added automatically when `NEXTAUTH_URL` starts with `https://`.
 - **Still needed outside the app before public hosting:** HTTPS (Cloudflare proxy or IIS with a certificate), Cloudflare WAF and bot protection, the server patched, only port 443 open, the database never reachable from outside, backups, and an independent security test. A company VPN is the safer alternative to opening it publicly.
 
+## Task mail (added 30 Nov 2026)
+
+- **A task assignment mails the assignee.** When a task is created for someone (or reassigned to someone new on the Tasks admin edit), that person gets an email naming who gave it, the task text and the target date, with a link into the app. Giving a task to yourself sends no mail. A person with no email on their record is silently skipped. This uses the same `MS_*` mail settings as everything else — no extra setup if the daily ticket digest already works. Bulk Excel task import does **not** mail (it's meant for backfilling many tasks at once, not live hand-offs).
+- **Tasks overview mail, 8 AM and 4 PM:** every active user with an email gets a short "your day" summary — Open / Overdue / Stuck / Due today / Done for tasks assigned to them, the same for tasks they gave out, and (for a manager) the same five numbers rolled up for their whole team plus a per-person breakdown table. This is separate from the existing ticket/issue digest (`send-digest.js`, 9 AM / 2 PM / 4 PM) — that one is about Tickets and Issues, this one is about Tasks. Someone with nothing open and nothing given gets no mail (so an empty plate isn't mailed twice a day); `--force` sends to everyone regardless.
+  - **Test first (sends nothing):** `node --env-file=.env.local scripts\send-overview.js --dry`
+  - **Schedule it:** in an elevated PowerShell, `.\deploy\install-overview-task.ps1` (task "TicketDesk overview", separate from "TicketDesk digest"). Try one now with `Start-ScheduledTask -TaskName 'TicketDesk overview'`; the log is `logs\overview.log`.
+
 ## A name instead of the IP (DNS)
 
 1. In the office DNS server (Windows DNS on the domain controller): *Forward Lookup Zones* → `jmaluminium.com` (create the zone if it does not exist) → New Host (A) → name `todo`, IP `192.168.1.5` (keep this IP fixed: DHCP reservation).
