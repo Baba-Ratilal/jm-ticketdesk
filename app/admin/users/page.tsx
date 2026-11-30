@@ -52,7 +52,7 @@ function Users() {
     }
   }
 
-  async function patch(u: Profile, body: { role?: string; active?: boolean; phone?: string; email?: string; manager_ids?: string[]; full_name?: string; unit?: string; department?: string; designation?: string }, confirmText?: string) {
+  async function patch(u: Profile, body: { role?: string; active?: boolean; phone?: string; email?: string; manager_ids?: string[]; full_name?: string; login_id?: string; unit?: string; department?: string; designation?: string }, confirmText?: string) {
     if (confirmText && !confirm(confirmText)) return;
     try {
       await api(`/api/users/${u.id}`, { method: "PATCH", body: JSON.stringify(body) });
@@ -350,6 +350,17 @@ function Users() {
                     >
                       Edit name
                     </button>
+                    {u.source !== "erp" && (
+                      <button
+                        className="btn sm"
+                        onClick={() => {
+                          const v = prompt(`New user ID for ${u.full_name || u.login_id} (letters, numbers and . _ @ - only). They sign in with this from now on; their password stays the same.`, u.login_id || "");
+                          if (v && v.trim() && v.trim().toLowerCase() !== u.login_id) patch(u, { login_id: v.trim().toLowerCase() });
+                        }}
+                      >
+                        Edit user ID
+                      </button>
+                    )}
                     {u.source !== "erp" && (
                       <button className="btn sm" onClick={() => resetPassword(u)}>
                         Reset password

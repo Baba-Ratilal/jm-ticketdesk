@@ -3,7 +3,7 @@ import { isGuid, query } from "@/lib/db";
 import { handle, HttpError } from "@/lib/http";
 import { getMasterLists } from "@/lib/masters";
 import { hashPassword } from "@/lib/password";
-import { generatePassword, passwordProblem } from "@/lib/policy";
+import { generatePassword, LOGIN_ID_RE, passwordProblem } from "@/lib/policy";
 import { requireAdmin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -65,6 +65,16 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       const n = String(body.full_name).trim().replace(/\s+/g, " ").slice(0, 200);
       if (n.length < 2) throw new HttpError(400, "Enter the person's name");
       extra.push("full_name=@fn"); ep.fn = n;
+    }
+    if (body.login_id !== undefined) {
+      const l = String(body.login_id).trim().toLowerCase();
+      if (!LOGIN_ID_RE.test(l) || l.includes("--")) throw new HttpError(400, "A user ID can use letters, numbers and . _ @ - only");
+      if (l !== (u.login_id ?? "")) {
+        if (u.source === "erp") throw new HttpError(400, "This user ID comes from the ERP and is matched by it. Change it in the ERP, not here.");
+        const [dup] = await query("SELECT id FROM dbo.users WHERE login_id=@l AND id<>@id", { l, id: params.id });
+        if (dup) throw new HttpError(409, "Another person already has that user ID");
+        extra.push("login_id=@lid", "failed_attempts=0", "locked_until=NULL"); ep.lid = l;
+      }
     }
     if (body.unit !== undefined || body.department !== undefined || body.designation !== undefined) {
       const lists = await getMasterLists();
