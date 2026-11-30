@@ -8,3 +8,5 @@ next-env.d.ts
 
 logs
 deploy/erp-sync.sql
+scripts/rollout-sent.json
+scripts/reset-everyone-*.csv

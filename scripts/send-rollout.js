@@ -16,10 +16,31 @@
 // caps a single sendMail request at 4 MB over the wire, which means an attachment up to
 // ~3 MB (base64 inflates by about 33%). Bigger than that and the script refuses — export
 // the PPT with "Save as, PowerPoint" and smaller pictures.
+//
+// SAFE TO RE-RUN: every real send (no --to=) is logged to scripts/rollout-sent.json as it
+// happens. A later run of the same command skips anyone already in that log, so you never
+// mail the same person twice — this is what makes it safe to just re-run after a failure
+// or a Graph throttle. A --to= test run never writes to this log. Delete the file (or
+// remove one login_id's line from it) if you genuinely want to re-send to everyone, or to
+// one person.
+//
+// If Microsoft Graph throttles you ("ApplicationThrottled" / 429 — it can happen when many
+// mails in a row carry a multi-MB attachment), the script already waits and retries each
+// send up to 5 times with a growing delay before giving up on it; that person is then
+// simply picked up by your next re-run.
 
 const fs = require("fs");
 const path = require("path");
 const { query, closePool } = require("../lib/dbcore");
+
+const SENT_LOG_PATH = path.join(__dirname, "rollout-sent.json");
+function loadSentLog() {
+  try { return JSON.parse(fs.readFileSync(SENT_LOG_PATH, "utf8")); } catch { return {}; }
+}
+function markSent(sentLog, login_id, email) {
+  sentLog[login_id] = { email, at: new Date().toISOString() };
+  fs.writeFileSync(SENT_LOG_PATH, JSON.stringify(sentLog, null, 2));
+}
 
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry");
@@ -91,7 +112,7 @@ async function token() {
   return cached.token;
 }
 
-async function send(to, subject, html) {
+async function sendOnce(to, subject, html) {
   const message = {
     subject,
     body: { contentType: "HTML", content: html },
@@ -103,7 +124,31 @@ async function send(to, subject, html) {
     headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ message, saveToSentItems: true }),
   });
-  if (!res.ok) throw new Error(`Graph sendMail (${res.status}): ${await res.text()}`);
+  if (!res.ok) {
+    const body = await res.text();
+    const err = new Error(`Graph sendMail (${res.status}): ${body}`);
+    err.status = res.status;
+    err.retryAfter = Number(res.headers.get("retry-after")) || 0;
+    throw err;
+  }
+}
+
+// Retries on a throttle (429) or a transient server error (5xx), waiting longer each time.
+// Graph's own Retry-After header wins when it sends one; otherwise we back off ourselves.
+async function send(to, subject, html) {
+  const maxTries = 5;
+  for (let attempt = 1; attempt <= maxTries; attempt++) {
+    try {
+      await sendOnce(to, subject, html);
+      return;
+    } catch (e) {
+      const throttled = e.status === 429 || (e.status >= 500 && e.status < 600);
+      if (!throttled || attempt === maxTries) throw e;
+      const wait = Math.max(e.retryAfter * 1000, attempt * 15000); // 15s, 30s, 45s, 60s... or what Graph asks for
+      log(`  throttled (status ${e.status}), waiting ${Math.round(wait / 1000)}s before retry ${attempt + 1}/${maxTries}...`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
 }
 
 function bodyHtml(p) {
@@ -149,8 +194,15 @@ function bodyHtml(p) {
     log("No email (skipped) — add it on the Users page and re-run for them:");
     for (const p of noMail) log(`  ${p.login_id}  ${p.full_name || ""}`);
   }
-  const recipients = LIMIT > 0 ? withMail.slice(0, LIMIT) : withMail;
-  if (LIMIT > 0) log(`--limit=${LIMIT} — only the first ${recipients.length} of ${withMail.length} will be sent to.`);
+
+  const sentLog = loadSentLog();
+  // A --to= test run never checks or writes the log — it's not a real send to that person.
+  const alreadySent = TO_OVERRIDE || DRY ? [] : withMail.filter((p) => sentLog[p.login_id]);
+  const toSend = TO_OVERRIDE || DRY ? withMail : withMail.filter((p) => !sentLog[p.login_id]);
+  if (alreadySent.length) log(`${alreadySent.length} already got this mail in an earlier run (from scripts/rollout-sent.json) — skipping them.`);
+
+  const recipients = LIMIT > 0 ? toSend.slice(0, LIMIT) : toSend;
+  if (LIMIT > 0) log(`--limit=${LIMIT} — only the first ${recipients.length} of ${toSend.length} still-to-send will be sent to.`);
   if (DRY) {
     log("Dry run — nothing was sent. Sample first mail below:");
     console.log("");
@@ -169,13 +221,16 @@ function bodyHtml(p) {
     try {
       await send(dest, "You're on To Do Desk — your user ID and starter password", bodyHtml(p));
       ok++;
+      if (!TO_OVERRIDE) markSent(sentLog, p.login_id, p.email);
       log(`sent to ${dest} (${p.login_id})`);
     } catch (e) {
       fail++;
       log(`FAILED for ${p.login_id} / ${dest}: ${e.message}`);
     }
-    await new Promise((r) => setTimeout(r, 400)); // stay under Graph's per-second limits
+    // Paced to stay well under Graph's limits — slower when a multi-MB attachment rides along.
+    await new Promise((r) => setTimeout(r, attachment ? 1500 : 400));
   }
-  log(`Done. Sent: ${ok}. Failed: ${fail}. Skipped (no email): ${noMail.length}.${LIMIT > 0 ? ` Remaining (not sent due to --limit=${LIMIT}): ${Math.max(0, withMail.length - recipients.length)}.` : ""}`);
+  log(`Done. Sent: ${ok}. Failed: ${fail}. Skipped (no email): ${noMail.length}. Already sent earlier (skipped): ${alreadySent.length}.${LIMIT > 0 ? ` Remaining (not sent due to --limit=${LIMIT}): ${Math.max(0, toSend.length - recipients.length)}.` : ""}`);
+  if (fail > 0 && !TO_OVERRIDE) log(`${fail} failed even after retries — just re-run the same command; it will skip everyone already sent and only try the rest.`);
   await closePool();
 })().catch((e) => { console.error("Rollout mail failed:", e.message); process.exit(1); });
