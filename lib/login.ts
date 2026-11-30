@@ -34,9 +34,10 @@ export async function checkCredentials(loginIdRaw: string, password: string, ip:
   const loginId = loginIdRaw.trim().toLowerCase();
   if (!loginId || !password || loginId.length > 100 || password.length > 200) return { ok: false, reason: "bad" };
 
-  // slow down guessing across many accounts, and floods from one place
-  const perIp = ip === "direct" ? 600 : 60;
-  if (limited(`ip:${ip}`, perIp, 10 * 60_000) || limited(`id:${loginId}`, 20, 10 * 60_000)) return { ok: false, reason: "limited" };
+  // Slow down guessing. Only FAILED attempts count, so a rush of people signing in correctly (say 1000 at 9 am) never hits a limit.
+  const perIp = ip === "direct" ? 1000 : 150; // many colleagues can share one office address, so this is generous
+  const W = 10 * 60_000;
+  if (limited(`ip:${ip}`, perIp, W, false) || limited(`id:${loginId}`, 10, W, false)) return { ok: false, reason: "limited" };
 
   const [u] = await query<any>(
     `SELECT id, login_id, full_name, role, email, active, password_hash, erp_secret,
@@ -46,6 +47,8 @@ export async function checkCredentials(loginIdRaw: string, password: string, ip:
   );
   if (!u) {
     await burnTime(password); // same delay as a real check
+    limited(`ip:${ip}`, perIp, W);
+    limited(`id:${loginId}`, 10, W);
     return { ok: false, reason: "bad" };
   }
   if (u.locked) return { ok: false, reason: "locked" };
@@ -66,6 +69,8 @@ export async function checkCredentials(loginIdRaw: string, password: string, ip:
         WHERE id = @id`,
       { id: u.id, max: MAX_FAILS, mins: LOCK_MINUTES }
     );
+    limited(`ip:${ip}`, perIp, W);
+    limited(`id:${loginId}`, 10, W);
     return { ok: false, reason: "bad" };
   }
   return { ok: true, u: { id: u.id, login_id: u.login_id, full_name: u.full_name, role: u.role, email: u.email } };

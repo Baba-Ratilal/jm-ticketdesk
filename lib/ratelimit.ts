@@ -3,13 +3,14 @@ const g = globalThis as unknown as { __rl?: Map<string, number[]> };
 const hits: Map<string, number[]> = (g.__rl ??= new Map());
 
 /** True when this key has already used up `max` attempts within the window (the attempt is not counted then). */
-export function limited(key: string, max: number, windowMs: number): boolean {
+export function limited(key: string, max: number, windowMs: number, count = true): boolean {
   const now = Date.now();
   const arr = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
   if (arr.length >= max) {
     hits.set(key, arr);
     return true;
   }
+  if (!count) return false; // just looking
   arr.push(now);
   hits.set(key, arr);
   if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k);
