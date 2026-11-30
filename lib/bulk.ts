@@ -34,7 +34,7 @@ const COLS: Record<BulkKind, Col[]> = {
   ],
   managers: [
     { h: "User ID", w: 16 }, { h: "Full Name", w: 28 }, { h: "Phone", w: 16 }, { h: "Email", w: 30 }, { h: "Unit", w: 14 },
-    { h: "Department", w: 18 }, { h: "Designation", w: 24 }, { h: "Reports To (Manager User ID)", w: 28 },
+    { h: "Department", w: 18 }, { h: "Designation", w: 24 }, { h: "Reports To (Manager User ID)", w: 34 },
   ],
 };
 const DATE_HEADERS = new Set(["Raised Date", "Closed Date", "Target Date", "MOM Date", "Given Date"]);
@@ -84,9 +84,10 @@ export async function exportRows(kind: BulkKind, me: { id: string; role: string 
   }
   if (kind === "managers") {
     const rows = await query<any>(
-      `SELECT u.login_id, u.full_name, u.phone, u.email, u.unit, u.department, u.designation, m.login_id AS m_login, m.full_name AS m_name
-         FROM dbo.users u LEFT JOIN dbo.users m ON m.id = u.manager_id WHERE u.active=1 ORDER BY m.full_name, u.full_name`);
-    return rows.map((r) => [r.login_id, r.full_name, r.phone, r.email, r.unit, r.department, r.designation, r.m_login || r.m_name || ""]);
+      `SELECT u.login_id, u.full_name, u.phone, u.email, u.unit, u.department, u.designation,
+              (SELECT STRING_AGG(COALESCE(m.login_id, m.full_name), ', ') FROM dbo.user_managers um JOIN dbo.users m ON m.id = um.manager_id WHERE um.user_id = u.id) AS m_login
+         FROM dbo.users u WHERE u.active=1 ORDER BY u.full_name`);
+    return rows.map((r) => [r.login_id, r.full_name, r.phone, r.email, r.unit, r.department, r.designation, r.m_login || ""]);
   }
   const rows = await query<any>(
     `SELECT m.sr_no, CONVERT(varchar(10), m.mom_date, 23) AS mom_on, m.point, CONVERT(varchar(10), m.target_date, 23) AS target_on,
@@ -132,7 +133,7 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     add("How to use");
     info.getRow(1).font = { bold: true, size: 13 };
     if (kind === "managers") {
-      add("1.", "One row per person: the manager first, then their executives. Put the manager's User ID in the last column for each executive. Leave it empty for someone at the top.");
+      add("1.", "One row per person: the manager first, then their executives. Put the manager's User ID in the last column for each executive. If someone has more than one manager, put all their User IDs there separated by commas (for example ru001, ru007); a filled cell replaces that person's managers. Leave it empty for someone at the top.");
       add("2.", "A User ID that already exists is updated (blank cells are left as they are). A new User ID is created; Full Name is then required, the password is Admin@123 and it must be changed at first sign-in.");
       add("3.", "Unit, Department and Designation that are not yet in Masters are added to Masters. Existing people not in the file are not touched.");
       add("4.", "If anything is wrong nothing is imported and every problem is listed. A reporting line that loops back on itself is refused.");
@@ -402,9 +403,10 @@ async function importPeople(
   find: (raw: string, staffOnly: boolean) => Person | undefined,
   dry: boolean
 ): Promise<ImportResult> {
-  const everyone = await query<{ id: string; login_id: string | null; full_name: string | null; email: string | null; manager_id: string | null; active: boolean }>(
-    "SELECT id, login_id, full_name, email, manager_id, active FROM dbo.users"
+  const everyone = await query<{ id: string; login_id: string | null; full_name: string | null; email: string | null; active: boolean }>(
+    "SELECT id, login_id, full_name, email, active FROM dbo.users"
   );
+  const links = await query<{ user_id: string; manager_id: string }>("SELECT user_id, manager_id FROM dbo.user_managers");
   const byLogin = new Map(everyone.filter((u) => u.login_id).map((u) => [u.login_id!.toLowerCase(), u]));
   const loginOf = new Map(everyone.map((u) => [u.id, (u.login_id || "").toLowerCase()]));
   const sheetIds = new Set(rows.map((r) => r.get("User ID").toLowerCase()).filter(Boolean));
@@ -413,7 +415,12 @@ async function importPeople(
   const seen = new Set<string>();
   const newMasters = new Map<string, Set<string>>();
   const lists = await getMasterLists();
-  const mgrOf = new Map<string, string | null>(everyone.filter((u) => u.login_id).map((u) => [u.login_id!.toLowerCase(), u.manager_id ? loginOf.get(u.manager_id) || null : null]));
+  // who reports to whom today (several managers per person are allowed)
+  const mgrOf = new Map<string, Set<string>>();
+  for (const l of links) {
+    const u = loginOf.get(l.user_id), m = loginOf.get(l.manager_id);
+    if (u && m) (mgrOf.get(u) ?? mgrOf.set(u, new Set()).get(u)!).add(m);
+  }
   let created = 0, updated = 0;
 
   for (const { n, get } of rows) {
@@ -441,27 +448,34 @@ async function importPeople(
       }
     }
     const mRaw = get("Reports To (Manager User ID)");
-    let mgr: string | null = null;
-    if (mRaw) {
-      const k = mRaw.toLowerCase();
-      const hit = sheetIds.has(k) ? k : find(mRaw, false)?.login_id?.toLowerCase() ?? (byLogin.get(k)?.active ? k : undefined);
-      if (!hit) errs.push(`Reports To "${mRaw}" is not in the file or an active user`);
+    // one or several managers, separated by commas (or ; or /). Filling the cell replaces this person's managers.
+    const mgrs: string[] = [];
+    for (const part of mRaw.split(/[,;/\n]/).map((x) => x.trim()).filter(Boolean)) {
+      const k = part.toLowerCase();
+      const hit = sheetIds.has(k) ? k : find(part, false)?.login_id?.toLowerCase() ?? (byLogin.get(k)?.active ? k : undefined);
+      if (!hit) errs.push(`Reports To "${part}" is not in the file or an active user`);
       else if (hit === login) errs.push("A person cannot report to themselves");
-      else mgr = hit;
+      else if (!mgrs.includes(hit)) mgrs.push(hit);
     }
+    if (mgrs.length > 10) errs.push("At most 10 managers per person");
     if (!errs.length) {
-      if (mgr) mgrOf.set(login, mgr);
+      if (mgrs.length) mgrOf.set(login, new Set(mgrs));
       existing ? updated++ : created++;
-      out.push({ login, name: name || null, phone: phone || null, email: email || null, unit: unit || null, dept: dept || null, desig: desig || null, mgr, isNew: !existing });
+      out.push({ login, name: name || null, phone: phone || null, email: email || null, unit: unit || null, dept: dept || null, desig: desig || null, mgrs, isNew: !existing });
     } else errors.push(...errs.map((e) => `Row ${n}: ${e}`));
   }
   // a reporting chain must never loop back on itself
   for (const o of out) {
-    let cur = o.mgr as string | null, hops = 0;
-    while (cur && hops++ < 80) {
-      if (cur === o.login) { errors.push(`${o.login}: the reporting chain loops back on itself`); break; }
-      cur = mgrOf.get(cur) ?? null;
+    const todo = [...(o.mgrs as string[])], seenUp = new Set<string>();
+    let looped = false;
+    while (todo.length && seenUp.size < 5000) {
+      const cur = todo.pop()!;
+      if (cur === o.login) { looped = true; break; }
+      if (seenUp.has(cur)) continue;
+      seenUp.add(cur);
+      todo.push(...(mgrOf.get(cur) ?? []));
     }
+    if (looped) errors.push(`${o.login}: the reporting chain loops back on itself`);
   }
   if (errors.length) return { count: 0, errors: errors.slice(0, 60).concat(errors.length > 60 ? [`…and ${errors.length - 60} more problems`] : []) };
 
@@ -492,11 +506,16 @@ async function importPeople(
        FROM OPENJSON(@rows) WITH (login nvarchar(100) '$.login', name nvarchar(200) '$.name', phone nvarchar(20) '$.phone', email nvarchar(200) '$.email',
           unit nvarchar(100) '$.unit', dept nvarchar(100) '$.dept', desig nvarchar(100) '$.desig', isNew bit '$.isNew') j
       WHERE j.isNew = 1;
-     UPDATE u SET manager_id = m.id
-       FROM OPENJSON(@rows) WITH (login nvarchar(100) '$.login', mgr nvarchar(100) '$.mgr') j
-       JOIN dbo.users u ON u.login_id = j.login JOIN dbo.users m ON m.login_id = j.mgr WHERE j.mgr IS NOT NULL;
+     DELETE um FROM dbo.user_managers um JOIN dbo.users u ON u.id = um.user_id JOIN OPENJSON(@repl) WITH (login nvarchar(100) '$') r ON r.login = u.login_id;
+     INSERT INTO dbo.user_managers (user_id, manager_id)
+     SELECT DISTINCT u.id, m.id FROM OPENJSON(@links) WITH (login nvarchar(100) '$.login', mgr nvarchar(100) '$.mgr') j
+       JOIN dbo.users u ON u.login_id = j.login JOIN dbo.users m ON m.login_id = j.mgr;
      COMMIT;`,
-    { rows: JSON.stringify(out), masters: JSON.stringify(added), hash }
+    {
+      rows: JSON.stringify(out), masters: JSON.stringify(added), hash,
+      repl: JSON.stringify(out.filter((o) => o.mgrs.length).map((o) => o.login)),
+      links: JSON.stringify(out.flatMap((o) => (o.mgrs as string[]).map((m) => ({ login: o.login, mgr: m })))),
+    }
   );
   return { count: out.length, errors: [], notes };
 }

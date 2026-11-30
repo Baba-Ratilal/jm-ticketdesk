@@ -4,11 +4,11 @@ import type { DbUser } from "./server";
 
 export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
-/** SQL prefix: a CTE `team` holding everyone below @me in the reporting chain (any depth). */
+/** SQL prefix: a CTE `team` holding everyone below @me in the reporting lines (any depth; a person with two managers appears under both). Use IN (SELECT id FROM team) so repeats do not matter. */
 export const TEAM_CTE = `;WITH team AS (
-    SELECT id FROM dbo.users WHERE manager_id = @me
+    SELECT user_id AS id FROM dbo.user_managers WHERE manager_id = @me
     UNION ALL
-    SELECT u.id FROM dbo.users u JOIN team ON u.manager_id = team.id
+    SELECT um.user_id FROM dbo.user_managers um JOIN team ON um.manager_id = team.id
   )`;
 export const TEAM_OPT = "OPTION (MAXRECURSION 30)";
 

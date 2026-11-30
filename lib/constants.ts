@@ -81,6 +81,7 @@ export type Profile = {
   department: string | null;
   designation?: string | null;
   manager_id?: string | null;
+  manager_ids?: string[];
   active?: boolean;
   last_login?: string | null;
   source?: "local" | "erp";

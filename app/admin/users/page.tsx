@@ -52,7 +52,7 @@ function Users() {
     }
   }
 
-  async function patch(u: Profile, body: { role?: string; active?: boolean; phone?: string; email?: string; manager_id?: string | null; full_name?: string; unit?: string; department?: string; designation?: string }, confirmText?: string) {
+  async function patch(u: Profile, body: { role?: string; active?: boolean; phone?: string; email?: string; manager_ids?: string[]; full_name?: string; unit?: string; department?: string; designation?: string }, confirmText?: string) {
     if (confirmText && !confirm(confirmText)) return;
     try {
       await api(`/api/users/${u.id}`, { method: "PATCH", body: JSON.stringify(body) });
@@ -269,10 +269,28 @@ function Users() {
                         </select>
                       );
                     })}
-                    <select className="in sel" style={{ padding: "5px 8px" }} aria-label={`Manager of ${u.full_name || u.login_id}`} value={u.manager_id || ""} onChange={(e) => patch(u, { manager_id: e.target.value || null })}>
-                      <option value="">Manager: —</option>
-                      {users.filter((m) => m.id !== u.id && m.active !== false).map((m) => <option key={m.id} value={m.id}>{m.full_name || m.login_id}</option>)}
-                    </select>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", flexBasis: "100%" }}>
+                      <span className="meta">Reports to:</span>
+                      {(u.manager_ids ?? []).map((mid) => {
+                        const m = users.find((x) => x.id === mid);
+                        return (
+                          <span key={mid} className="pill neutral" style={{ gap: 6 }}>
+                            {m?.full_name || m?.login_id || "?"}
+                            <button type="button" className="btn sm" style={{ padding: "0 5px", border: 0 }} aria-label={`Remove ${m?.full_name || m?.login_id} as manager of ${u.full_name || u.login_id}`} onClick={() => patch(u, { manager_ids: (u.manager_ids ?? []).filter((x) => x !== mid) })}>×</button>
+                          </span>
+                        );
+                      })}
+                      <select
+                        className="in sel"
+                        style={{ padding: "5px 8px" }}
+                        aria-label={`Add a manager for ${u.full_name || u.login_id}`}
+                        value=""
+                        onChange={(e) => e.target.value && patch(u, { manager_ids: [...(u.manager_ids ?? []), e.target.value] })}
+                      >
+                        <option value="">{(u.manager_ids ?? []).length ? "+ another manager" : "+ add manager"}</option>
+                        {users.filter((m) => m.id !== u.id && m.active !== false && !(u.manager_ids ?? []).includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.full_name || m.login_id}</option>)}
+                      </select>
+                    </div>
                   </div>
                 </td>
                 <td data-l="Last sign-in">{u.last_login ? fmtDate(u.last_login) : "—"}</td>

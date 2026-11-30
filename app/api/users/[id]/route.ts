@@ -76,21 +76,24 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
 
-    // who this person reports to (a manager sees everything below them)
-    if (body.manager_id !== undefined) {
-      const m = body.manager_id ? String(body.manager_id) : null;
-      if (m) {
+    // who this person reports to: one or more managers (a manager sees everything below them)
+    let newManagers: string[] | null = null;
+    if (body.manager_ids !== undefined) {
+      if (!Array.isArray(body.manager_ids)) throw new HttpError(400, "Choose the managers");
+      const ids = [...new Set(body.manager_ids.map((x: unknown) => String(x)))] as string[];
+      if (ids.length > 10) throw new HttpError(400, "At most 10 managers");
+      for (const m of ids) {
         if (!isGuid(m)) throw new HttpError(400, "Choose a manager");
         if (m === params.id) throw new HttpError(400, "A person cannot be their own manager");
         const [mu] = await query("SELECT id FROM dbo.users WHERE id=@id AND active=1", { id: m });
         if (!mu) throw new HttpError(400, "Choose an active manager");
         // refuse a loop: the new manager must not already report (directly or not) to this person
         const [loop] = await query<{ n: number }>(
-          `;WITH up AS (SELECT id, manager_id FROM dbo.users WHERE id=@m UNION ALL SELECT u.id, u.manager_id FROM dbo.users u JOIN up ON u.id = up.manager_id)
-           SELECT COUNT(*) AS n FROM up WHERE id=@me OPTION (MAXRECURSION 60)`, { m, me: params.id });
+          `;WITH up AS (SELECT manager_id AS id FROM dbo.user_managers WHERE user_id=@m UNION ALL SELECT um.manager_id FROM dbo.user_managers um JOIN up ON um.user_id = up.id)
+           SELECT COUNT(*) AS n FROM up WHERE id=@me OPTION (MAXRECURSION 100)`, { m, me: params.id });
         if ((loop?.n ?? 0) > 0) throw new HttpError(400, "That would make a loop — that person already reports to this one");
       }
-      extra.push("manager_id=@mgr"); ep.mgr = m;
+      newManagers = ids;
     }
 
     // never leave the system without an active admin
@@ -111,6 +114,15 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       active: newActive ? 1 : 0,
       id: params.id,
     });
+    if (newManagers) {
+      await query(
+        `SET XACT_ABORT ON; BEGIN TRAN;
+         DELETE FROM dbo.user_managers WHERE user_id=@id;
+         INSERT INTO dbo.user_managers (user_id, manager_id) SELECT @id, CAST(j.value AS uniqueidentifier) FROM OPENJSON(@ids) j;
+         COMMIT;`,
+        { id: params.id, ids: JSON.stringify(newManagers) }
+      );
+    }
     return { ok: true };
   });
 }

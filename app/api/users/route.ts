@@ -12,10 +12,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   return handle(async () => {
     await requireAdmin(req);
-    const users = await query(
-      "SELECT id, login_id, email, source, full_name, role, phone, unit, department, designation, manager_id, active, last_login, must_change_password FROM dbo.users ORDER BY full_name"
+    const users = await query<any>(
+      `SELECT id, login_id, email, source, full_name, role, phone, unit, department, designation, active, last_login, must_change_password,
+              (SELECT STRING_AGG(CAST(um.manager_id AS varchar(36)), ',') FROM dbo.user_managers um WHERE um.user_id = dbo.users.id) AS manager_list FROM dbo.users ORDER BY full_name`
     );
-    return { users };
+    return { users: users.map((u: any) => ({ ...u, manager_list: undefined, manager_ids: u.manager_list ? String(u.manager_list).split(",") : [] })) };
   });
 }
 
