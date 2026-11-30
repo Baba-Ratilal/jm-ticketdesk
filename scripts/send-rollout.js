@@ -86,7 +86,7 @@ function bodyHtml(p) {
     <li>If a machine, laptop or software is not working, open <b>Support</b> and raise a ticket — not WhatsApp.</li>
     <li>If you give work to others, give it from <b>Tasks → New</b>, so the person has it in writing and you can see the status.</li>
   </ol>
-  <p>A short training video is attached (also on the shared drive) — under 5 minutes and covers the whole flow.</p>
+  <p>A short training deck (PPT) is attached — please go through it before you sign in. It covers the whole flow in about 10 slides.</p>
   <p>Please start using it from this week. If you cannot sign in, reply to this mail and I will help.</p>
   <p style="margin-top:28px">Regards,<br>${esc(SENDER_NAME)}<br><span style="color:#64748B">Dy. Manager — MIS &amp; ERP</span></p>
   <hr style="border:none;border-top:1px solid #E2E6EC;margin:28px 0 12px">
