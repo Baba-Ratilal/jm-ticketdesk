@@ -21,7 +21,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     // tasks: anyone signed in (sees what they may see); managers list: admin; tickets / issues / MOM: IT team + admin
     const me = kind === "tasks" ? await requireUser(req) : kind === "managers" ? await requireAdmin(req) : await requireStaff(req);
     const template = req.nextUrl.searchParams.get("template") === "1";
-    if (template && me.role !== "admin") throw new HttpError(403, "Admins only");
+    if (template && kind !== "tasks" && me.role !== "admin") throw new HttpError(403, "Admins only");
     const buf = template ? await buildWorkbook(kind, null, await getMasterLists()) : await buildWorkbook(kind, await exportRows(kind, me));
     const stamp = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
     return new NextResponse(new Uint8Array(buf), {
@@ -34,16 +34,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
   });
 }
 
-/** Admin only. multipart: file, dry=1 to check without saving. Rejects the whole file if any row is wrong. */
+/** Tasks: anyone signed in (rows are always given by them); everything else: admin only. multipart: file, dry=1 to check without saving. Rejects the whole file if any row is wrong. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   return handle(async () => {
-    const me = await requireAdmin(req);
     const kind = await kindOf(ctx);
+    const me = kind === "tasks" ? await requireUser(req) : await requireAdmin(req);
     const fd = await req.formData();
     const f = fd.get("file");
     if (!(f instanceof File) || f.size === 0) throw new HttpError(400, "Choose an Excel (.xlsx) file");
     if (f.size > 5 * 1024 * 1024) throw new HttpError(400, "File is larger than 5 MB");
-    const r = await importRows(kind, Buffer.from(await f.arrayBuffer()), me, fd.get("dry") === "1");
+    const r = await importRows(kind, Buffer.from(await f.arrayBuffer()), { id: me.id, role: me.role }, fd.get("dry") === "1");
     return r;
   });
 }

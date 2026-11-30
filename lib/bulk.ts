@@ -229,7 +229,7 @@ export async function readSheet(buf: Buffer, kind: BulkKind) {
 
 export type ImportResult = { count: number; errors: string[]; notes?: string[] };
 
-export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }, dry: boolean): Promise<ImportResult> {
+export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string; role?: string }, dry: boolean): Promise<ImportResult> {
   const rows = await readSheet(buf, kind);
   const people = await query<Person>("SELECT id, login_id, full_name, role FROM dbo.users WHERE active=1");
   const find = (raw: string, staffOnly: boolean) => {
@@ -248,7 +248,7 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
       const toRaw = get("Assigned To (User ID)");
       const to = toRaw ? find(toRaw, false) : undefined;
       if (!to) errs.push(toRaw ? `Assigned To "${toRaw}" is not an active user` : "Assigned To is required");
-      const byRaw = get("Assigned By (User ID)");
+      const byRaw = me.role === "admin" ? get("Assigned By (User ID)") : ""; // everyone else always gives the tasks as themselves
       const by = byRaw ? find(byRaw, false) : undefined;
       if (byRaw && !by) errs.push(`Assigned By "${byRaw}" is not an active user`);
       const dept = get("Department");
@@ -260,7 +260,7 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string }
       const given = parseDate(get("Given Date"), "Given Date", errs) || today();
       if (given > today()) errs.push("Given Date cannot be in the future");
       const target = parseDate(get("Target Date"), "Target Date", errs);
-      out.push({ task, to: to?.id, by: by?.id ?? me.id, source: source || null, dept: dept || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
+      out.push({ task, to: to?.id, by: me.role === "admin" ? (by?.id ?? me.id) : me.id, source: source || null, dept: dept || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
       if (errs.length) errors.push(...errs.map((e) => `Row ${n}: ${e}`));
     }
     if (errors.length) return { count: 0, errors: errors.slice(0, 60) };

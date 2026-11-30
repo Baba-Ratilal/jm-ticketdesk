@@ -120,7 +120,7 @@ function Tasks() {
         </div>
       </div>
 
-      <BulkBar kind="tasks" label="tasks" isAdmin={d.isAdmin} onImported={load} />
+      <BulkBar kind="tasks" label="tasks" isAdmin onImported={load} />
 
       <form className="card pad" onSubmit={addTask} style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, alignItems: "end" }} className="taskadd">
