@@ -123,8 +123,8 @@ function Tasks() {
       <BulkBar kind="tasks" label="tasks" isAdmin={d.isAdmin} onImported={load} />
 
       <form className="card pad" onSubmit={addTask} style={{ marginBottom: 12 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(220px,3fr) minmax(150px,1.3fr) minmax(130px,1fr) 150px auto", gap: 8, alignItems: "end" }} className="taskadd">
-          <label className="lbl">New task
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, alignItems: "end" }} className="taskadd">
+          <label className="lbl" style={{ gridColumn: "span 2" }}>New task
             <input className="in" required maxLength={1000} placeholder="What needs to be done?" value={add.task} onChange={(e) => setAdd({ ...add, task: e.target.value })} />
           </label>
           <label className="lbl">Give to

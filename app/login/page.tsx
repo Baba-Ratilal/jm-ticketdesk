@@ -75,10 +75,10 @@ export default function LoginPage() {
     <div className="loginwrap">
       <div className="logincard">
         <div className="loginhead">
-          <Logo size={52} />
+          <Logo width={230} />
           <div>
-            <h1>JM To-Do Manager</h1>
-            <p className="sub">IT &amp; ERP support — raise and track your tickets</p>
+            <h1>To-Do Manager</h1>
+            <p className="sub">Tasks, tickets and meeting actions</p>
           </div>
         </div>
 

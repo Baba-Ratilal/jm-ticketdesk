@@ -42,9 +42,9 @@ export default function ChangePasswordPage() {
     <div className="loginwrap">
       <div className="logincard">
         <div className="loginhead">
-          <Logo size={52} />
+          <Logo width={180} />
           <div>
-            <h1>JM To-Do Manager</h1>
+            <h1>To-Do Manager</h1>
             <p className="sub">{forced ? "Choose your own password to continue" : "Change your password"}</p>
           </div>
         </div>

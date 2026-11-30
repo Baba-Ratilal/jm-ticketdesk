@@ -87,11 +87,8 @@ export default function AppShell({
       <div className="app">
         <aside className="side">
           <Link href="/" className="brand">
-            <Logo size={34} />
-            <div>
-              <div className="bn">JM To-Do Manager</div>
-              <div className="bs">Tasks &amp; support</div>
-            </div>
+            <Logo width={160} />
+            <div className="bn">To-Do Manager</div>
           </Link>
 
           <nav className="sn">
@@ -126,8 +123,8 @@ export default function AppShell({
         <div className="mainwrap">
           <div className="mtop">
             <div className="mb">
-              <Logo size={28} />
-              <span>JM To-Do Manager</span>
+              <Logo width={54} />
+              <span>To-Do Manager</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="av" title={profile.login_id || profile.email || ""}>

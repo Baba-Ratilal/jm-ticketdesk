@@ -39,18 +39,10 @@ export default function Icon({ name, size = 18 }: { name: keyof typeof P | strin
   );
 }
 
-export function Logo({ size = 32 }: { size?: number }) {
+/** The JM Aluminium logo (public/jm-logo.png, about 1.9 : 1). Give it a width in pixels. */
+export function Logo({ width = 160 }: { width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ flex: "none" }}>
-      <rect width="32" height="32" rx="8" fill="#16262a" />
-      <path
-        d="M8 11h16v3.2a1.8 1.8 0 0 0 0 3.6V21H8v-3.2a1.8 1.8 0 0 0 0-3.6z"
-        fill="none"
-        stroke="#4fc1c8"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M17.5 12.5v7" stroke="#4fc1c8" strokeOpacity=".6" strokeWidth="1.6" strokeDasharray="1.6 2" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/jm-logo.png" alt="JM Aluminium" width={width} height={Math.round(width / 1.915)} style={{ display: "block", height: "auto", maxWidth: "100%", flex: "none" }} />
   );
 }
