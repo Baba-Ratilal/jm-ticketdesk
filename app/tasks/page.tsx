@@ -93,6 +93,7 @@ function Tasks() {
 
   if (!d) return <p className="sub">{error || "Loading…"}</p>;
   const today = todayStr();
+  const teamIds = new Set(d.team.map((p) => p.id));
   const shown = d.items.filter((t) => {
     if (fStatus === "active" && !isOpen(t)) return false;
     if (fStatus === "overdue" && !(isOpen(t) && t.target_on && t.target_on < today)) return false;
@@ -193,8 +194,10 @@ function Tasks() {
             <tbody>
               {shown.map((t) => {
                 const mine = t.assigned_to === d.me;
-                const canStatus = mine || d.isAdmin;
-                const canTarget = mine || d.isAdmin || t.assigned_by === d.me;
+                const isGiver = t.assigned_by === d.me;
+                const isTeamLead = teamIds.has(t.assigned_to);
+                const canStatus = mine || isGiver || isTeamLead || d.isAdmin;
+                const canTarget = canStatus;
                 const late = isOpen(t) && t.target_on && t.target_on < today;
                 return (
                   <FragmentRow key={t.id}>

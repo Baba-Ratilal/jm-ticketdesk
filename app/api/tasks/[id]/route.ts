@@ -28,22 +28,26 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
 /**
  * The task text, person and source are locked: only an admin can change them.
- * The assignee (or admin) updates status and remark; the assignee, the giver or an admin moves the target date (every change is kept).
+ * Status and remark can be set by the assignee, the person who gave the task, anyone
+ * above the assignee in the reporting line (a manager, via isTeamLead), or an admin.
+ * The assignee, the giver, a manager or an admin can move the target date (every change is kept).
  */
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const { id } = await ctx.params;
     const me = await requireUser(req);
-    const { t } = await canSeeTask(id, me);
+    const { t, isTeamLead } = await canSeeTask(id, me);
     const b = await req.json().catch(() => ({}));
     const isAdmin = me.role === "admin";
     const isAssignee = t.assigned_to === me.id;
+    const isGiver = t.assigned_by === me.id;
+    const canUpdate = isAssignee || isGiver || isTeamLead || isAdmin;
     const sets: string[] = [];
     const p: Record<string, unknown> = { id };
     let reassignedTo: string | null = null;
 
     if (b.status !== undefined) {
-      if (!isAssignee && !isAdmin) throw new HttpError(403, "Only the person the task is given to can change its status");
+      if (!canUpdate) throw new HttpError(403, "Only the person the task is given to, the person who gave it, or their manager can change its status");
       if (!(await getMasterList("task_status")).includes(b.status)) throw new HttpError(400, "Invalid status");
       if (b.status !== t.status) {
         sets.push("status=@status", b.status === "Done" ? "done_date=@today" : "done_date=NULL");
@@ -52,7 +56,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
     if (b.remark !== undefined) {
-      if (!isAssignee && !isAdmin) throw new HttpError(403, "Only the person the task is given to can write the remark");
+      if (!canUpdate) throw new HttpError(403, "Only the person the task is given to, the person who gave it, or their manager can write the remark");
       const r = String(b.remark ?? "").trim().slice(0, 1000);
       if (r !== (t.remark ?? "")) {
         sets.push("remark=@remark"); p.remark = r || null;
@@ -60,7 +64,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
     if (b.target_on !== undefined) {
-      if (!isAssignee && !isAdmin && t.assigned_by !== me.id) throw new HttpError(403, "You cannot change this target date");
+      if (!canUpdate) throw new HttpError(403, "You cannot change this target date");
       const v = b.target_on ? String(b.target_on) : null;
       if (v && (!DATE_RE.test(v) || v < "2020-01-01")) throw new HttpError(400, "Invalid target date");
       const old = day(t.target_date);
