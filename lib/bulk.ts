@@ -5,6 +5,7 @@ import { PRIORITIES, STATUSES } from "./constants";
 import { MOM_STATUSES } from "./mom";
 import { TASK_STATUSES } from "./tasks";
 import { getMasterLists } from "./masters";
+import { getRoleLabels } from "./roles";
 import { HttpError } from "./http";
 import { hashPassword } from "./password";
 import { TEAM_CTE, TEAM_OPT } from "./tasks-server";
@@ -101,7 +102,7 @@ const EXAMPLES: Record<BulkKind, any[]> = {
   tickets: ["", "IT", "Hardware", "Medium", "Open", "Printer in accounts is not printing", "", "", "", "", "ru005", toDate("2026-11-20"), "", "", ""],
   issues: ["", "ERP", "Sales invoice print format wrong", "Details here", "High", "Open", "Sales", toDate("2026-11-20"), "", ""],
   mom: ["", toDate("2026-11-20"), "Share the backup plan with management", toDate("2026-12-05"), "Open", "", ""],
-  tasks: ["", "Share the Q3 review deck", toDate("2026-11-25"), "ru005", "", "QBR", toDate("2026-12-05"), "Open", ""],
+  tasks: ["", "Share the Q3 review deck", toDate("2026-11-25"), "ru005", "", "QBR", "", toDate("2026-12-05"), "Open", ""],
   managers: ["ru005", "Example Person", "9876543210", "", "Unit 1", "MIS", "Executive", "ru001"],
 };
 // the template shows a manager row (reports to nobody here) and an executive under them, like the gate pass sheet
@@ -134,14 +135,18 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     info.getRow(1).font = { bold: true, size: 13 };
     if (kind === "managers") {
       add("1.", "One row per person: the manager first, then their executives. Put the manager's User ID in the last column for each executive. If someone has more than one manager, put all their User IDs there separated by commas (for example ru001, ru007); a filled cell replaces that person's managers. Leave it empty for someone at the top.");
-      add("2.", "A User ID that already exists is updated (blank cells are left as they are). A new User ID is created; Full Name is then required, the password is Admin@123 and it must be changed at first sign-in.");
-      add("3.", "Unit, Department and Designation that are not yet in Masters are added to Masters. Existing people not in the file are not touched.");
-      add("4.", "If anything is wrong nothing is imported and every problem is listed. A reporting line that loops back on itself is refused.");
+      add("2.", `Don't know an existing manager's User ID? Open the "People" sheet (another tab at the bottom of this file) — it lists everyone already in the system with their User ID and department.`);
+      add("3.", "A User ID that already exists is updated (blank cells are left as they are). A new User ID is created; Full Name is then required, the password is Admin@123 and it must be changed at first sign-in.");
+      add("4.", "Unit, Department and Designation that are not yet in Masters are added to Masters. Existing people not in the file are not touched.");
+      add("5.", "If anything is wrong nothing is imported and every problem is listed. A reporting line that loops back on itself is refused.");
     } else {
     add("1.", "Fill one row per item on the first sheet. The first row is only an EXAMPLE — overwrite or delete it, or it will be imported.");
     add("2.", "Leave the first column (number) empty — numbers are given automatically. Dates: dd-mm-yyyy or yyyy-mm-dd, not in the future.");
-    add("3.", "User ID columns take the person's user ID (or exact full name). Assigned To must be an IT-team member or admin.");
-    add("4.", "Resolved / Closed rows need a Closed Date (today is used if left empty). If any row has a problem nothing is imported and the problems are listed.");
+    add("3.", `Don't know someone's User ID? Open the "People" sheet (another tab at the bottom of this file) — it lists everyone's name, department and User ID. You can type EITHER the User ID or the person's exact full name in a User ID column; both work.`);
+    add("4.", kind === "tasks"
+      ? "Assigned To can be anyone active in the system, not only the IT team."
+      : "Assigned To must be an IT-team member or admin — check the People sheet's \"Role\" column.");
+    add("5.", "Resolved / Closed rows need a Closed Date (today is used if left empty). If any row has a problem nothing is imported and the problems are listed.");
     }
     add("");
     if (kind !== "managers") add("Allowed values");
@@ -157,6 +162,28 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     }
     if (lists && kind === "tasks") { add("Source", lists.task_source.join(", ")); add("Department", lists.department.join(", ")); }
     if (lists && (kind === "tickets" || kind === "issues")) add("ERP Module", lists.erp_module.join(", "));
+
+    // A lookup sheet so a User ID column never needs leaving this file to fill in: every active
+    // person, their department and role, sorted by name. Typing the exact Full Name shown here
+    // works everywhere a "(User ID)" column is asked for — the import accepts either.
+    const people = await query<{ login_id: string; full_name: string | null; department: string | null; role: string }>(
+      "SELECT login_id, full_name, department, role FROM dbo.users WHERE active=1 ORDER BY full_name, login_id"
+    );
+    const roleLabels = await getRoleLabels();
+    const ppl = wb.addWorksheet("People");
+    ppl.views = [{ state: "frozen", ySplit: 1 }];
+    ppl.columns = [
+      { header: "Full Name", width: 30 },
+      { header: "User ID", width: 16 },
+      { header: "Department", width: 20 },
+      { header: "Role", width: 12 },
+    ];
+    const pplHead = ppl.getRow(1);
+    pplHead.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    pplHead.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+    pplHead.alignment = { vertical: "middle" };
+    for (const p of people) ppl.addRow([p.full_name || p.login_id, p.login_id, p.department || "", roleLabels[p.role as keyof typeof roleLabels] || p.role]);
+    ppl.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 4 } };
   }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
