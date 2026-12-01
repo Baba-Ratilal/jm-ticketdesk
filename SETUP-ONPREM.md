@@ -317,3 +317,14 @@ No SQL script is needed for this version.
 1. In the office DNS server (Windows DNS on the domain controller): *Forward Lookup Zones* → `jmaluminium.com` (create the zone if it does not exist) → New Host (A) → name `todo`, IP `192.168.1.5` (keep this IP fixed: DHCP reservation).
 2. Set `NEXTAUTH_URL=http://todo.jmaluminium.com:3000` in `.env.local`, restart the app, allow the same port in the firewall.
 3. Do **not** point the public `jmaluminium.com` DNS at a private 192.168.x.x address. For access from outside the office, put the app behind IIS (see `deploy\web.config`) with an HTTPS certificate on `todo.jmaluminium.com`, then use `https://todo.jmaluminium.com` for `NEXTAUTH_URL`.
+
+## HTTPS certificate for the public site (win-acme)
+
+Needed once the vendor's DNS A record and the router's port forwarding (80 **and** 443, both to this server) are in place. Check the DNS first: `nslookup todo.jmaluminium.com 8.8.8.8` should return your office's public IP, not `192.168.1.5`.
+
+1. In IIS Manager, add an **http** binding on port 80 to the `TicketDesk` site (same host name, `todo.jmaluminium.com`), next to the https binding from step 6. Port 80 is only used to prove you own the domain and to serve the redirect in `web.config` — it never reaches the app directly.
+2. Download **win-acme** from win-acme.com (free; it's the standard Let's Encrypt client for IIS) → unzip anywhere, e.g. `C:\win-acme`.
+3. Run `wacs.exe` as Administrator → **N** (create certificate) → source **IIS site** → pick `TicketDesk`. It gets the certificate and binds it into the site's https:443 binding by itself — nothing to copy or import by hand.
+4. It also installs its own scheduled task that renews the certificate automatically (Let's Encrypt certificates last ~90 days); you don't come back to this again.
+5. Set `NEXTAUTH_URL=https://todo.jmaluminium.com` in `.env.local` and restart the TicketDesk task. HSTS turns on by itself in `next.config.js` once `NEXTAUTH_URL` starts with `https://`.
+6. Close port 3000 at the router if it was ever opened publicly — only 80 and 443 should be forwarded. The app keeps listening on 3000 internally; only IIS on this server talks to it, over 127.0.0.1.
