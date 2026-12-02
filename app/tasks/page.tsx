@@ -28,7 +28,7 @@ function Tasks() {
   const [fPerson, setFPerson] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
-  const [add, setAdd] = useState({ task: "", assigned_to: "", source: "", department: "", target_on: "" });
+  const [add, setAdd] = useState<{ task: string; assigned_to: string[]; source: string; department: string; target_on: string }>({ task: "", assigned_to: [], source: "", department: "", target_on: "" });
   const [adding, setAdding] = useState(false);
   const [addErr, setAddErr] = useState("");
 
@@ -79,10 +79,11 @@ function Tasks() {
   async function addTask(e: React.FormEvent) {
     e.preventDefault();
     setAddErr("");
+    if (!add.assigned_to.length) return setAddErr("Choose who the task is for");
     setAdding(true);
     try {
       await api("/api/tasks", { method: "POST", body: JSON.stringify(add) });
-      setAdd({ task: "", assigned_to: add.assigned_to, source: add.source, department: add.department, target_on: "" }); // keep person, source and department for the next one
+      setAdd({ task: "", assigned_to: add.assigned_to, source: add.source, department: add.department, target_on: "" }); // keep the people, source and department for the next one
       await load();
     } catch (err: any) {
       setAddErr(err.message);
@@ -112,7 +113,7 @@ function Tasks() {
       <div className="ph">
         <div>
           <h1>Tasks</h1>
-          <p className="sub">Give a task to anyone. The task itself is locked once given — the person it is for updates the status, target date and remark.</p>
+          <p className="sub">Give a task to anyone — pick several people to give the same task to each of them as their own copy. The task itself is locked once given — the person it is for updates the status, target date and remark.</p>
         </div>
         <div className="segs" role="group" aria-label="Whose tasks">
           {views.map((v) => (
@@ -128,12 +129,38 @@ function Tasks() {
           <label className="lbl" style={{ gridColumn: "span 2" }}>New task
             <input className="in" required maxLength={1000} placeholder="What needs to be done?" value={add.task} onChange={(e) => setAdd({ ...add, task: e.target.value })} />
           </label>
-          <label className="lbl">Give to
-            <select className="in sel" required style={{ width: "100%" }} value={add.assigned_to} onChange={(e) => setAdd({ ...add, assigned_to: e.target.value })}>
-              <option value="">Choose…</option>
-              {d.people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === d.me ? " (me)" : ""}</option>)}
-            </select>
-          </label>
+          <div style={{ gridColumn: "span 2" }}>
+            <span className="lbl">Give to{add.assigned_to.length > 1 ? ` (${add.assigned_to.length} people — one task each)` : ""}</span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+              {add.assigned_to.map((id) => {
+                const p = d.people.find((x) => x.id === id);
+                return (
+                  <span key={id} className="pill neutral" style={{ gap: 6 }}>
+                    {p?.name || "?"}{id === d.me ? " (me)" : ""}
+                    <button
+                      type="button"
+                      className="btn sm"
+                      style={{ padding: "0 5px", border: 0 }}
+                      aria-label={`Remove ${p?.name || "person"}`}
+                      onClick={() => setAdd({ ...add, assigned_to: add.assigned_to.filter((x) => x !== id) })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
+              <select
+                className="in sel"
+                style={{ width: add.assigned_to.length ? 170 : "100%" }}
+                aria-label="Add a person to give this task to"
+                value=""
+                onChange={(e) => e.target.value && setAdd({ ...add, assigned_to: [...add.assigned_to, e.target.value] })}
+              >
+                <option value="">{add.assigned_to.length ? "+ another person" : "Choose…"}</option>
+                {d.people.filter((p) => !add.assigned_to.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === d.me ? " (me)" : ""}</option>)}
+              </select>
+            </div>
+          </div>
           <label className="lbl">Source
             <select className="in sel" style={{ width: "100%" }} value={add.source} onChange={(e) => setAdd({ ...add, source: e.target.value })}>
               <option value="">—</option>
