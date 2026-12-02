@@ -136,6 +136,9 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <p style={{ marginTop: 6, textAlign: "right" }}>
+                <a href="/forgot-password" style={{ color: "var(--accent)", textDecoration: "underline", fontSize: 13 }}>Forgot password?</a>
+              </p>
             </div>
             </>
           )}

@@ -328,3 +328,12 @@ Needed once the vendor's DNS A record and the router's port forwarding (80 **and
 4. It also installs its own scheduled task that renews the certificate automatically (Let's Encrypt certificates last ~90 days); you don't come back to this again.
 5. Set `NEXTAUTH_URL=https://todo.jmaluminium.com` in `.env.local` and restart the TicketDesk task. HSTS turns on by itself in `next.config.js` once `NEXTAUTH_URL` starts with `https://`.
 6. Close port 3000 at the router if it was ever opened publicly — only 80 and 443 should be forwarded. The app keeps listening on 3000 internally; only IIS on this server talks to it, over 127.0.0.1.
+
+## Forgot password (added 2 Dec 2026)
+
+**Run `deploy\upgrade-password-reset.sql` in SSMS before updating the app** (it adds the table for reset codes; safe to run again).
+
+- The sign-in page now has a **"Forgot password?"** link. A user enters their User ID; if it belongs to a real, active account that signs in with its own password (not an ERP-synced one) and has an email on file, a 6-digit code is emailed to it (one use, 15 minutes, 5 tries, at most one new code every 30 seconds, 5 codes per 15 minutes). They enter the code plus a new password to finish.
+- The response to "send me a code" always reads the same regardless of whether the User ID exists, is ERP-managed, or has no email — so this page cannot be used to check which User IDs are real.
+- ERP-synced accounts (sign in with the ERP password) get no code — there is nothing to reset here; the message they see is the same generic one, so this isn't revealed either. They still change their ERP password the normal way.
+- Uses the same `MS_*` mail settings as the sign-in code and task mail — no extra setup if those already work.

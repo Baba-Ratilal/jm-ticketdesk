@@ -2,7 +2,8 @@ import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { query } from "./db";
 import { emailConfigured, esc, sendMail } from "./email";
 import { limited } from "./ratelimit";
-import { burnTime, verifyErpSecret, verifyPassword } from "./password";
+import { burnTime, hashPassword, verifyErpSecret, verifyPassword } from "./password";
+import { passwordProblem } from "./policy";
 import { getSetting } from "./settings";
 
 export type TwoFaMode = "off" | "admin" | "all";
@@ -138,4 +139,100 @@ export async function verifyOtp(userId: string, code: string): Promise<boolean> 
   const ok = a.length === b.length && timingSafeEqual(a, b);
   if (ok) await query("UPDATE dbo.login_otps SET used=1 WHERE id=@id", { id: o.id });
   return ok;
+}
+
+const RESET_MINUTES = 15;
+const RESET_TRIES = 5;
+
+export type ResetIssue = { ok: true } | { ok: false; reason: "bad" | "limited" };
+
+/**
+ * "Forgot password" step 1. Always looks the same to the caller whether or not the User ID exists, is
+ * ERP-managed (those sign in with an ERP password, not one of ours, so there's nothing here to reset),
+ * or has no email on file — so this cannot be used to find out which User IDs are real. If the account is
+ * real, active, has its own password and an email, a reset code is mailed to it (capped like the sign-in
+ * code: 1 per 30 seconds, 5 per 15 minutes).
+ */
+export async function issuePasswordReset(loginIdRaw: string, ip: string): Promise<ResetIssue> {
+  const loginId = loginIdRaw.trim().toLowerCase();
+  if (!loginId || loginId.length > 100) return { ok: false, reason: "bad" };
+
+  const perIp = ip === "direct" ? 300 : 20;
+  const W = 15 * 60_000;
+  if (limited(`reset-ip:${ip}`, perIp, W) || limited(`reset-id:${loginId}`, 3, W)) return { ok: false, reason: "limited" };
+
+  const [u] = await query<any>(
+    "SELECT id, login_id, full_name, email, active, source FROM dbo.users WHERE login_id=@login",
+    { login: loginId }
+  );
+
+  if (u && u.active && u.source !== "erp" && u.email && emailConfigured()) {
+    const [r] = await query<{ recent: number; last_s: number | null }>(
+      `SELECT COUNT(*) AS recent, DATEDIFF(second, MAX(created_at), SYSUTCDATETIME()) AS last_s
+         FROM dbo.password_resets WHERE user_id=@id AND created_at > DATEADD(minute, -15, SYSUTCDATETIME())`,
+      { id: u.id }
+    );
+    if ((r.last_s === null || r.last_s >= 30) && r.recent < 5) {
+      const code = String(randomInt(100000, 1000000));
+      await query(
+        `UPDATE dbo.password_resets SET used=1 WHERE user_id=@id AND used=0;
+         INSERT INTO dbo.password_resets (user_id, code_hash, expires_at)
+         VALUES (@id, @h, DATEADD(minute, @m, SYSUTCDATETIME()));`,
+        { id: u.id, h: hash(u.id, code), m: RESET_MINUTES }
+      );
+      try {
+        await sendMail(
+          u.email,
+          `To Do Desk password reset code for ${u.login_id}`,
+          `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;color:#0f172a">
+             <h2 style="margin:0 0 8px">Reset your password</h2>
+             <p style="margin:0 0 14px;color:#475569">Hello ${esc(u.full_name || u.login_id)}, use this code to set a new password for user ID <b>${esc(u.login_id)}</b>. It works once and expires in ${RESET_MINUTES} minutes.</p>
+             <p style="font-size:32px;letter-spacing:8px;font-weight:700;margin:0 0 14px">${code}</p>
+             <p style="color:#64748b;font-size:13px">If you did not ask to reset your password, ignore this email — your password is unchanged.</p>
+           </div>`
+        );
+      } catch (e) {
+        console.error("Password reset mail failed:", e);
+      }
+    }
+  }
+  // Same response whether or not an account was actually found/mailed — that's the point.
+  return { ok: true };
+}
+
+export type ResetResult = { ok: true } | { ok: false; error: string };
+const BAD_CODE = "That code is wrong or has expired.";
+
+/** "Forgot password" step 2: check the emailed code (single use, 15 minutes, 5 tries) and set the new password. */
+export async function resetPassword(loginIdRaw: string, code: string, next: string): Promise<ResetResult> {
+  const loginId = loginIdRaw.trim().toLowerCase();
+  const c = String(code ?? "").trim();
+  if (!loginId || !c) return { ok: false, error: BAD_CODE };
+
+  const [u] = await query<{ id: string; login_id: string }>(
+    "SELECT id, login_id FROM dbo.users WHERE login_id=@login AND active=1 AND source != 'erp'",
+    { login: loginId }
+  );
+  if (!u) return { ok: false, error: BAD_CODE };
+
+  const [r] = await query<{ id: string; code_hash: string; attempts: number }>(
+    `SELECT TOP 1 id, code_hash, attempts FROM dbo.password_resets
+      WHERE user_id=@id AND used=0 AND expires_at > SYSUTCDATETIME() ORDER BY created_at DESC`,
+    { id: u.id }
+  );
+  if (!r || r.attempts >= RESET_TRIES) return { ok: false, error: BAD_CODE };
+
+  await query("UPDATE dbo.password_resets SET attempts = attempts + 1 WHERE id=@id", { id: r.id });
+  const a = Buffer.from(r.code_hash, "hex"), b = Buffer.from(hash(u.id, c), "hex");
+  if (!(a.length === b.length && timingSafeEqual(a, b))) return { ok: false, error: BAD_CODE };
+
+  const problem = passwordProblem(next, loginId);
+  if (problem) return { ok: false, error: problem };
+
+  await query(
+    `UPDATE dbo.password_resets SET used=1 WHERE id=@id;
+     UPDATE dbo.users SET password_hash=@h, must_change_password=0, failed_attempts=0, locked_until=NULL WHERE id=@uid;`,
+    { id: r.id, h: await hashPassword(next), uid: u.id }
+  );
+  return { ok: true };
 }
