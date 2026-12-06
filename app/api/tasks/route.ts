@@ -64,13 +64,10 @@ export async function POST(req: NextRequest) {
     if (!toIds.length) throw new HttpError(400, "Choose who the task is for");
     if (toIds.length > 50) throw new HttpError(400, "Choose at most 50 people at a time");
 
-    const params: Record<string, unknown> = {};
-    toIds.forEach((id, i) => (params[`p${i}`] = id));
-    const active = await query<{ id: string }>(
-      `SELECT id FROM dbo.users WHERE active=1 AND id IN (${toIds.map((_, i) => `@p${i}`).join(",")})`,
-      params
-    );
-    if (active.length !== toIds.length) throw new HttpError(400, "Choose an active person");
+    for (const to of toIds) {
+      const [u] = await query("SELECT id FROM dbo.users WHERE id=@id AND active=1", { id: to });
+      if (!u) throw new HttpError(400, "Choose an active person");
+    }
 
     const source = String(d.source ?? "").trim();
     if (source && !(await getMasterLists()).task_source.includes(source)) throw new HttpError(400, "Choose the source from the list");
