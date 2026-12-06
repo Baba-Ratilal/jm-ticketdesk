@@ -144,7 +144,7 @@ export async function buildWorkbook(kind: BulkKind, data: any[][] | null, lists?
     add("2.", "Leave the first column (number) empty — numbers are given automatically. Dates: dd-mm-yyyy or yyyy-mm-dd, not in the future.");
     add("3.", `Don't know someone's User ID? Open the "People" sheet (another tab at the bottom of this file) — it lists everyone's name, department and User ID. You can type EITHER the User ID or the person's exact full name in a User ID column; both work.`);
     add("4.", kind === "tasks"
-      ? "Assigned To can be anyone active in the system, not only the IT team."
+      ? "Assigned To can be anyone active in the system, not only the IT team. Giving the same task to more than one person? List their User IDs or names separated by commas (for example ru005, ru011) — one task is created for each."
       : "Assigned To must be an IT-team member or admin — check the People sheet's \"Role\" column.");
     add("5.", "Resolved / Closed rows need a Closed Date (today is used if left empty). If any row has a problem nothing is imported and the problems are listed.");
     }
@@ -273,9 +273,13 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string; 
       const errs: string[] = [];
       const task = get("Task").slice(0, 1000);
       if (task.length < 3) errs.push("Task is required");
+      // Assigned To can list more than one User ID or name, separated by commas — the same task is
+      // then created once for each of them, same as giving a task to several people in the app itself.
       const toRaw = get("Assigned To (User ID)");
-      const to = toRaw ? find(toRaw, false) : undefined;
-      if (!to) errs.push(toRaw ? `Assigned To "${toRaw}" is not an active user` : "Assigned To is required");
+      const toNames = toRaw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!toNames.length) errs.push("Assigned To is required");
+      const toMatches = toNames.map((raw) => ({ raw, p: find(raw, false) }));
+      for (const m of toMatches) if (!m.p) errs.push(`Assigned To "${m.raw}" is not an active user`);
       const byRaw = me.role === "admin" ? get("Assigned By (User ID)") : ""; // everyone else always gives the tasks as themselves
       const by = byRaw ? find(byRaw, false) : undefined;
       if (byRaw && !by) errs.push(`Assigned By "${byRaw}" is not an active user`);
@@ -288,7 +292,11 @@ export async function importRows(kind: BulkKind, buf: Buffer, me: { id: string; 
       const given = parseDate(get("Given Date"), "Given Date", errs) || today();
       if (given > today()) errs.push("Given Date cannot be in the future");
       const target = parseDate(get("Target Date"), "Target Date", errs);
-      out.push({ task, to: to?.id, by: me.role === "admin" ? (by?.id ?? me.id) : me.id, source: source || null, dept: dept || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
+      if (!errs.length) {
+        for (const m of toMatches) {
+          out.push({ task, to: m.p!.id, by: me.role === "admin" ? (by?.id ?? me.id) : me.id, source: source || null, dept: dept || null, status, given, target, remark: get("Remark").slice(0, 1000) || null, done: status === "Done" ? today() : null });
+        }
+      }
       if (errs.length) errors.push(...errs.map((e) => `Row ${n}: ${e}`));
     }
     if (errors.length) return { count: 0, errors: errors.slice(0, 60) };
