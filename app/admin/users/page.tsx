@@ -90,6 +90,17 @@ function Users() {
     }
   }
 
+  async function sendWelcome(u: Profile) {
+    if (!u.email) return alert("Add an email address for this person first.");
+    if (!confirm(`Send a welcome mail to ${u.full_name || u.login_id} at ${u.email}?\n\nTheir password will be reset to the standard starter password and they must set their own at next sign-in.`)) return;
+    try {
+      await api(`/api/users/${u.id}`, { method: "PATCH", body: JSON.stringify({ send_welcome: true }) });
+      alert(`Welcome mail sent to ${u.email}.`);
+    } catch (e: any) {
+      alert(e.message);
+    }
+  }
+
   const shown = users.filter((u) => `${u.full_name} ${u.login_id} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
@@ -364,6 +375,11 @@ function Users() {
                     {u.source !== "erp" && (
                       <button className="btn sm" onClick={() => resetPassword(u)}>
                         Reset password
+                      </button>
+                    )}
+                    {u.source !== "erp" && (
+                      <button className="btn sm" onClick={() => sendWelcome(u)}>
+                        Send welcome mail
                       </button>
                     )}
                     {u.id !== me.id &&
