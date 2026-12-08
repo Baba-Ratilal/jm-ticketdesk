@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     const lastSeenAt = row.last_seen_at;
 
     const rows = await query<any>(
-      `SELECT TOP 100 e.id, e.kind, e.old_value, e.new_value, e.created_at,
+      `SELECT TOP 300 e.id, e.kind, e.old_value, e.new_value, e.created_at,
               t.id AS task_id, t.task_no, t.task, t.assigned_to, t.assigned_by,
               ass.full_name AS assignee_name, ass.login_id AS assignee_login,
               giv.full_name AS giver_name, giv.login_id AS giver_login,

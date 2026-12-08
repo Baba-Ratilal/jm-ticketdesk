@@ -34,20 +34,27 @@ function describeUpdate(it: UpdateItem): string {
   }
 }
 
-/** One board of the Updates pad: either "Given to you" or "Given by you". */
+/** One board of the Updates pad: either "Given to you" or "Given by you". Every unread item is always
+ *  shown (up to a sane cap) — a busy day never hides a new update behind an older, already-seen one. */
 function UpdateBoard({ title, items, viewHref }: { title: string; items: UpdateItem[]; viewHref: string }) {
-  const unread = items.filter((it) => it.unread).length;
+  const CAP = 30;
+  const MIN_SHOWN = 10;
+  const unreadItems = items.filter((it) => it.unread);
+  const readItems = items.filter((it) => !it.unread);
+  const showCount = Math.min(CAP, Math.max(MIN_SHOWN, unreadItems.length));
+  const shown = [...unreadItems, ...readItems].slice(0, showCount);
+  const hidden = items.length - shown.length;
   return (
     <div className="card tw">
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 8 }}>
         <b>{title}</b>
-        {unread > 0 && <span className="pill info">{unread} new</span>}
+        {unreadItems.length > 0 && <span className="pill info">{unreadItems.length} new</span>}
       </div>
       {items.length === 0 ? (
         <p className="meta" style={{ padding: "14px 16px", margin: 0 }}>Nothing yet.</p>
       ) : (
         <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-          {items.slice(0, 10).map((it) => (
+          {shown.map((it) => (
             <li key={it.id} style={{ borderTop: "1px solid var(--line)" }}>
               <Link
                 href={viewHref}
@@ -66,6 +73,11 @@ function UpdateBoard({ title, items, viewHref }: { title: string; items: UpdateI
             </li>
           ))}
         </ul>
+      )}
+      {hidden > 0 && (
+        <Link href={viewHref} style={{ display: "block", padding: "8px 16px", borderTop: "1px solid var(--line)", fontSize: 13, color: "var(--accent)", textDecoration: "none" }}>
+          +{hidden} more — see all in Tasks
+        </Link>
       )}
     </div>
   );
