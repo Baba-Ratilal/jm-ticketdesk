@@ -16,6 +16,16 @@ const VIEW_LABEL: Record<View, string> = { mine: "My tasks", given: "Tasks I gav
 /** Still being worked on: anything except Done and Not mine (so statuses the admin adds count as open). */
 const isOpen = (t: Task) => t.status !== "Done" && t.status !== "Not mine";
 
+type SortKey = "given" | "target" | "status" | "task_no";
+const SORT_LABEL: Record<SortKey, string> = { given: "Given date", target: "Target date", status: "Status", task_no: "Task #" };
+/** No-date target rows sort as if their date were blank-last-on-descending / blank-first-on-ascending — i.e. always after a real date. */
+function sortValue(t: Task, key: SortKey): string {
+  if (key === "given") return t.given_on || "";
+  if (key === "target") return t.target_on || "9999-99-99";
+  if (key === "status") return t.status;
+  return String(t.task_no).padStart(12, "0");
+}
+
 function Tasks() {
   const lists = useMasters();
   const [view, setView] = useState<View>("mine");
@@ -26,6 +36,8 @@ function Tasks() {
   const [fSource, setFSource] = useState("");
   const [fDept, setFDept] = useState("");
   const [fPerson, setFPerson] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("given");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc"); // default: given date, old to new
   const [open, setOpen] = useState<string | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
   const [add, setAdd] = useState<{ task: string; assigned_to: string[]; source: string; department: string; target_on: string }>({ task: "", assigned_to: [], source: "", department: "", target_on: "" });
@@ -105,6 +117,11 @@ function Tasks() {
     if (fDept && t.department !== fDept) return false;
     if (q && !`${t.task_no} ${t.task} ${t.assignee_name} ${t.assigner_name} ${t.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
+  });
+  shown.sort((a, b) => {
+    const av = sortValue(a, sortBy), bv = sortValue(b, sortBy);
+    const cmp = av < bv ? -1 : av > bv ? 1 : a.task_no - b.task_no; // tie-break: oldest task first
+    return sortDir === "asc" ? cmp : -cmp;
   });
   const views: View[] = ["mine", "given", ...(d.isManager ? (["team"] as View[]) : []), ...(d.isAdmin ? (["all"] as View[]) : [])];
 
@@ -208,6 +225,18 @@ function Tasks() {
             {(view === "team" ? d.team : d.people).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
+        <select className="in sel" aria-label="Sort by" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)}>
+          {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => <option key={k} value={k}>Sort: {SORT_LABEL[k]}</option>)}
+        </select>
+        <button
+          type="button"
+          className="btn sm"
+          aria-label={sortDir === "asc" ? "Sorted old to new — click for new to old" : "Sorted new to old — click for old to new"}
+          title={sortDir === "asc" ? "Old → new" : "New → old"}
+          onClick={() => setSortDir((v) => (v === "asc" ? "desc" : "asc"))}
+        >
+          {sortDir === "asc" ? "↑ Old → new" : "↓ New → old"}
+        </button>
       </div>
 
       {shown.length === 0 ? (

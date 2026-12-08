@@ -24,3 +24,22 @@ export type Task = {
 
 export type TaskEvent = { id: number; kind: string; old_value: string | null; new_value: string | null; actor_name: string | null; created_at: string };
 export type PersonLite = { id: string; name: string };
+
+/** One row on the Overview page's "Updates" pad — recent activity on a task you gave or were given. */
+export type UpdateItem = {
+  id: number;
+  kind: string;
+  old_value: string | null;
+  new_value: string | null;
+  created_at: string;
+  task_id: string;
+  task_no: number;
+  task: string;
+  /** "for_me": this task is given to you, so the update is about something changing on your work.
+   *  "by_me": you gave this task to someone, so the update is about their progress on it. */
+  direction: "for_me" | "by_me";
+  assignee_name: string;
+  giver_name: string;
+  actor_name: string;
+  unread: boolean;
+};

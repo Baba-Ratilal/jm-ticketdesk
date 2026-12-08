@@ -337,3 +337,15 @@ Needed once the vendor's DNS A record and the router's port forwarding (80 **and
 - The response to "send me a code" always reads the same regardless of whether the User ID exists, is ERP-managed, or has no email — so this page cannot be used to check which User IDs are real.
 - ERP-synced accounts (sign in with the ERP password) get no code — there is nothing to reset here; the message they see is the same generic one, so this isn't revealed either. They still change their ERP password the normal way.
 - Uses the same `MS_*` mail settings as the sign-in code and task mail — no extra setup if those already work.
+
+## Tasks: sorting and an Updates pad (added 8 Dec 2026)
+
+**Run `deploy\upgrade-update-reads.sql` in SSMS before updating the app** (adds one small table; safe to run again).
+
+- The Tasks page now has a **Sort by** dropdown (Given date, Target date, Status, Task #) and a direction
+  toggle, defaulting to Given date, oldest first.
+- The Overview page (`/`) now has an **Updates** pad above the tiles: recent activity on tasks you gave or
+  were given — someone else's status/remark/target-date change, a reassignment, or a brand-new task — with
+  an unread dot and count, and a "Mark all as read" button. The first time each person opens it after this
+  update, their mark starts at "now" so it doesn't dump the whole task history as unread; after that,
+  anything that happens is unread until they mark it read.

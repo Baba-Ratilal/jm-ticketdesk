@@ -4,11 +4,31 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell, { useProfile } from "@/components/AppShell";
 import { api } from "@/lib/api";
-import { fmtDay } from "@/lib/constants";
-import type { Task } from "@/lib/tasks";
+import { fmtDate, fmtDay } from "@/lib/constants";
+import type { Task, UpdateItem } from "@/lib/tasks";
 
 type C = { stuck: number; open_n: number; overdue: number; due_today: number; no_target: number; not_mine: number; done_n: number };
 type Ov = { mine: C; given: C; team: Omit<C, "no_target"> | null; members: (C & { id: string; name: string })[] };
+
+/** One line describing an Updates-pad item, in the actor's words. */
+function describeUpdate(it: UpdateItem): string {
+  const who = it.actor_name;
+  const t = it.task.length > 90 ? `${it.task.slice(0, 87)}…` : it.task;
+  switch (it.kind) {
+    case "created":
+      return `${who} gave you a task${it.new_value ? `, target ${fmtDay(it.new_value)}` : ""}: ${t}`;
+    case "status":
+      return `${who} changed the status of "${t}": ${it.old_value} → ${it.new_value}`;
+    case "target":
+      return `${who} moved the target date of "${t}": ${it.old_value ? fmtDay(it.old_value) : "none"} → ${it.new_value ? fmtDay(it.new_value) : "none"}`;
+    case "remark":
+      return `${who} added a remark on "${t}": ${it.new_value || "(cleared)"}`;
+    case "edited":
+      return it.old_value === "reassigned" ? `${who} reassigned "${t}" to ${it.new_value}` : `${who} edited the task: ${it.new_value}`;
+    default:
+      return `${who} updated "${t}"`;
+  }
+}
 
 function Tile({ label, value, note, href, bad }: { label: string; value: number; note: string; href: string; bad?: boolean }) {
   return (
@@ -25,6 +45,8 @@ function Overview() {
   const [o, setO] = useState<Ov | null>(null);
   const [person, setPerson] = useState("");
   const [theirs, setTheirs] = useState<Task[]>([]);
+  const [upd, setUpd] = useState<{ items: UpdateItem[] } | null>(null);
+  const [marking, setMarking] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -37,9 +59,29 @@ function Overview() {
     if (!person) return setTheirs([]);
     api<{ items: Task[] }>(`/api/tasks?view=team&person=${person}`).then((d) => setTheirs(d.items.filter((t) => t.status !== "Done"))).catch(() => setTheirs([]));
   }, [person]);
+  useEffect(() => {
+    let live = true;
+    const load = () => api<{ items: UpdateItem[] }>("/api/updates").then((x) => live && setUpd(x)).catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+
+  async function markRead() {
+    setMarking(true);
+    try {
+      await api("/api/updates/seen", { method: "POST" });
+      setUpd((u) => (u ? { items: u.items.map((it) => ({ ...it, unread: false })) } : u));
+    } catch {
+      // best-effort — a failed mark-as-read isn't worth bothering the person about
+    } finally {
+      setMarking(false);
+    }
+  }
 
   if (!o) return <p className="sub">Loading…</p>;
   const member = o.members.find((m) => m.id === person);
+  const unreadCount = upd?.items.filter((it) => it.unread).length ?? 0;
 
   return (
     <>
@@ -50,6 +92,29 @@ function Overview() {
         </div>
         <Link href="/tasks" className="btn pri">Open all tasks</Link>
       </div>
+
+      {upd && upd.items.length > 0 && (
+        <div className="card tw" style={{ marginBottom: 16 }}>
+          <div style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <b>Updates{unreadCount > 0 ? ` (${unreadCount} new)` : ""}</b>
+            {unreadCount > 0 && <button type="button" className="btn sm" disabled={marking} onClick={markRead}>{marking ? "Marking…" : "Mark all as read"}</button>}
+          </div>
+          <ul style={{ margin: 0, padding: "0 16px 14px", listStyle: "none" }}>
+            {upd.items.slice(0, 12).map((it) => (
+              <li key={it.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                <span
+                  aria-hidden
+                  style={{ width: 8, height: 8, marginTop: 6, borderRadius: "50%", flexShrink: 0, background: it.unread ? "var(--accent)" : "transparent" }}
+                />
+                <Link href={`/tasks?view=${it.direction === "for_me" ? "mine" : "given"}`} style={{ color: "inherit", textDecoration: "none", flex: 1 }}>
+                  <span className="meta">#{it.task_no} · {fmtDate(it.created_at)} · </span>
+                  {describeUpdate(it)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="sec-h" style={{ margin: "4px 2px 10px" }}>Assigned to me</div>
       <div className="kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
