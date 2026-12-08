@@ -49,15 +49,19 @@ function UpdateBoard({ title, items, viewHref }: { title: string; items: UpdateI
         <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
           {items.slice(0, 10).map((it) => (
             <li key={it.id} style={{ borderTop: "1px solid var(--line)" }}>
-              <Link href={viewHref} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 16px", color: "inherit", textDecoration: "none" }}>
-                <span
-                  aria-hidden
-                  style={{ width: 8, height: 8, marginTop: 6, borderRadius: "50%", flexShrink: 0, background: it.unread ? "var(--accent)" : "transparent" }}
-                />
+              <Link
+                href={viewHref}
+                style={{
+                  display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 16px 10px 13px", color: "inherit", textDecoration: "none",
+                  background: it.unread ? "var(--accent-soft)" : "transparent",
+                  borderLeft: it.unread ? "3px solid var(--accent)" : "3px solid transparent",
+                }}
+              >
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>#{it.task_no} · {it.task}</div>
                   <div className="meta" style={{ marginTop: 2 }}>{describeUpdate(it)} · {fmtDate(it.created_at)}</div>
                 </div>
+                {it.unread && <span className="pill info" style={{ flexShrink: 0 }}>New</span>}
               </Link>
             </li>
           ))}
