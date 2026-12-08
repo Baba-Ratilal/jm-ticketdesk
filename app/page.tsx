@@ -10,24 +10,61 @@ import type { Task, UpdateItem } from "@/lib/tasks";
 type C = { stuck: number; open_n: number; overdue: number; due_today: number; no_target: number; not_mine: number; done_n: number };
 type Ov = { mine: C; given: C; team: Omit<C, "no_target"> | null; members: (C & { id: string; name: string })[] };
 
-/** One line describing an Updates-pad item, in the actor's words. */
+/** Bulk-imported tasks stamp the "created" event's value with a note, not a date — only format real dates. */
+function isDateStr(v: string | null): v is string {
+  return !!v && /^\d{4}-\d{2}-\d{2}/.test(v);
+}
+
+/** The action line for an Updates-board item — the task itself is shown separately, above this. */
 function describeUpdate(it: UpdateItem): string {
   const who = it.actor_name;
-  const t = it.task.length > 90 ? `${it.task.slice(0, 87)}…` : it.task;
   switch (it.kind) {
     case "created":
-      return `${who} gave you a task${it.new_value ? `, target ${fmtDay(it.new_value)}` : ""}: ${t}`;
+      return `${who} gave you this task${isDateStr(it.new_value) ? `, target ${fmtDay(it.new_value)}` : ""}`;
     case "status":
-      return `${who} changed the status of "${t}": ${it.old_value} → ${it.new_value}`;
+      return `${who} changed the status: ${it.old_value} → ${it.new_value}`;
     case "target":
-      return `${who} moved the target date of "${t}": ${it.old_value ? fmtDay(it.old_value) : "none"} → ${it.new_value ? fmtDay(it.new_value) : "none"}`;
+      return `${who} moved the target date: ${isDateStr(it.old_value) ? fmtDay(it.old_value) : "none"} → ${isDateStr(it.new_value) ? fmtDay(it.new_value) : "none"}`;
     case "remark":
-      return `${who} added a remark on "${t}": ${it.new_value || "(cleared)"}`;
+      return `${who} added a remark: ${it.new_value || "(cleared)"}`;
     case "edited":
-      return it.old_value === "reassigned" ? `${who} reassigned "${t}" to ${it.new_value}` : `${who} edited the task: ${it.new_value}`;
+      return it.old_value === "reassigned" ? `${who} reassigned this to ${it.new_value}` : `${who} edited the task`;
     default:
-      return `${who} updated "${t}"`;
+      return `${who} updated this`;
   }
+}
+
+/** One board of the Updates pad: either "Given to you" or "Given by you". */
+function UpdateBoard({ title, items, viewHref }: { title: string; items: UpdateItem[]; viewHref: string }) {
+  const unread = items.filter((it) => it.unread).length;
+  return (
+    <div className="card tw">
+      <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 8 }}>
+        <b>{title}</b>
+        {unread > 0 && <span className="pill info">{unread} new</span>}
+      </div>
+      {items.length === 0 ? (
+        <p className="meta" style={{ padding: "14px 16px", margin: 0 }}>Nothing yet.</p>
+      ) : (
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {items.slice(0, 10).map((it) => (
+            <li key={it.id} style={{ borderTop: "1px solid var(--line)" }}>
+              <Link href={viewHref} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 16px", color: "inherit", textDecoration: "none" }}>
+                <span
+                  aria-hidden
+                  style={{ width: 8, height: 8, marginTop: 6, borderRadius: "50%", flexShrink: 0, background: it.unread ? "var(--accent)" : "transparent" }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>#{it.task_no} · {it.task}</div>
+                  <div className="meta" style={{ marginTop: 2 }}>{describeUpdate(it)} · {fmtDate(it.created_at)}</div>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function Tile({ label, value, note, href, bad }: { label: string; value: number; note: string; href: string; bad?: boolean }) {
@@ -92,29 +129,6 @@ function Overview() {
         </div>
         <Link href="/tasks" className="btn pri">Open all tasks</Link>
       </div>
-
-      {upd && upd.items.length > 0 && (
-        <div className="card tw" style={{ marginBottom: 16 }}>
-          <div style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-            <b>Updates{unreadCount > 0 ? ` (${unreadCount} new)` : ""}</b>
-            {unreadCount > 0 && <button type="button" className="btn sm" disabled={marking} onClick={markRead}>{marking ? "Marking…" : "Mark all as read"}</button>}
-          </div>
-          <ul style={{ margin: 0, padding: "0 16px 14px", listStyle: "none" }}>
-            {upd.items.slice(0, 12).map((it) => (
-              <li key={it.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                <span
-                  aria-hidden
-                  style={{ width: 8, height: 8, marginTop: 6, borderRadius: "50%", flexShrink: 0, background: it.unread ? "var(--accent)" : "transparent" }}
-                />
-                <Link href={`/tasks?view=${it.direction === "for_me" ? "mine" : "given"}`} style={{ color: "inherit", textDecoration: "none", flex: 1 }}>
-                  <span className="meta">#{it.task_no} · {fmtDate(it.created_at)} · </span>
-                  {describeUpdate(it)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       <div className="sec-h" style={{ margin: "4px 2px 10px" }}>Assigned to me</div>
       <div className="kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
@@ -188,6 +202,19 @@ function Overview() {
                 </tbody>
               </table>
             )}
+          </div>
+        </>
+      )}
+
+      {upd && upd.items.length > 0 && (
+        <>
+          <div className="sec-h" style={{ margin: "18px 2px 10px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span>Updates{unreadCount > 0 ? ` (${unreadCount} new)` : ""}</span>
+            {unreadCount > 0 && <button type="button" className="btn sm" disabled={marking} onClick={markRead}>{marking ? "Marking…" : "Mark all as read"}</button>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
+            <UpdateBoard title="Given to you" items={upd.items.filter((it) => it.direction === "for_me")} viewHref="/tasks?view=mine" />
+            <UpdateBoard title="Given by you" items={upd.items.filter((it) => it.direction === "by_me")} viewHref="/tasks?view=given" />
           </div>
         </>
       )}
