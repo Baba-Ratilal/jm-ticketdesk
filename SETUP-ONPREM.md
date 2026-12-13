@@ -349,3 +349,39 @@ Needed once the vendor's DNS A record and the router's port forwarding (80 **and
   an unread dot and count, and a "Mark all as read" button. The first time each person opens it after this
   update, their mark starts at "now" so it doesn't dump the whole task history as unread; after that,
   anything that happens is unread until they mark it read.
+
+## Connecting Claude to To Do Desk (added 13 Dec 2026)
+
+**Run `deploy\upgrade-mcp-oauth.sql` in SSMS before updating the app** (adds three small tables for the
+sign-in codes and tokens below; safe to run again). `npm ci` on the server will also pull in two new
+dependencies (`@modelcontextprotocol/sdk`, `zod`) — nothing else to install by hand.
+
+Any signed-in person can connect their own Claude to their own To Do Desk account, so Claude can read
+and manage their tasks for them — "what's overdue for me?", "give Priya a task to check the chiller by
+Friday", "mark task 42 as stuck". It acts only as the person who connected it, under the exact same rules
+as the app (a manager still can't touch someone else's remarks unless they're above them in the
+reporting line; reassigning a task is still admin-only).
+
+- **How it works:** standard OAuth 2.1 (the same kind of "Allow access" screen Google or Microsoft show).
+  In Claude, under Settings → Connectors → Add custom connector, a person enters
+  `https://todo.jmaluminium.com/api/mcp` (or `http://192.168.1.5:3000/api/mcp` on the office network,
+  until the certificate is in). Claude registers itself automatically, sends them to this app's own sign-in
+  page (same User ID, password and emailed code as always), shows an "Allow" screen, and from then on calls
+  the API with a token tied to that person — never their password.
+- **What it can do:** list and read tasks (yours, given by you, your team's, or — if you're an admin —
+  everyone's), create a task for one or more people, change a task's status/remark/target date, see the
+  same Updates feed as the Overview page and mark it read, and read the KPI counts. Reassigning a task to
+  someone else, or editing its text/source/department, stays admin-only, same as in the app.
+- **New routes, all under the existing Node app** — nothing new to open at the firewall or in IIS:
+  `/api/mcp` (the connector itself), `/oauth/authorize` and `/api/oauth/*` (the sign-in/consent screen and
+  token exchange), and `/.well-known/oauth-authorization-server` + `/.well-known/oauth-protected-resource`
+  (so Claude can find those automatically).
+- **Tokens:** an access token lasts 1 hour and is refreshed automatically by Claude in the background; the
+  refresh token lasts 6 months and is replaced every time it's used, so a stolen one stops working the
+  moment the real client refreshes next. There's no admin screen yet to revoke a specific person's
+  connection — ask IT to run `DELETE FROM dbo.oauth_tokens WHERE user_id = (SELECT id FROM dbo.users WHERE
+  login_id = '<user id>')` in SSMS if one needs to be cut off immediately (removing the connector in Claude
+  does this on the user's own side too).
+- **Before HTTPS is live:** the connector works on the LAN over `http://192.168.1.5:3000/api/mcp`, but sign-in
+  still goes over plain HTTP then — keep that to the office network, not the public `todo.jmaluminium.com`
+  address, until the certificate is in.

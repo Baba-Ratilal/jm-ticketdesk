@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Logo } from "@/components/Icon";
 import { api } from "@/lib/api";
 
-export default function LoginPage() {
+/** Only ever redirect back into this app (a single leading slash) — never off-site. */
+function safeNext(n: string | null): string {
+  if (!n || !n.startsWith("/") || n.startsWith("//")) return "/";
+  return n;
+}
+
+function LoginForm() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,14 +24,14 @@ export default function LoginPage() {
   const [sentTo, setSentTo] = useState("");
 
   useEffect(() => {
-    // already signed in? go straight to the app
-    api("/api/me").then(() => router.replace("/")).catch(() => {});
-  }, [router]);
+    // already signed in? go straight to the app (or wherever we were headed)
+    api("/api/me").then(() => router.replace(next)).catch(() => {});
+  }, [router, next]);
 
   async function finish(otp: string) {
     const res = await signIn("credentials", { loginId, password, otp, redirect: false });
     if (res?.ok && !res.error) {
-      router.replace("/");
+      router.replace(next);
       return;
     }
     setError(
@@ -155,5 +162,13 @@ export default function LoginPage() {
         </form>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }

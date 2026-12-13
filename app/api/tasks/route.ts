@@ -3,7 +3,7 @@ import { isGuid, query } from "@/lib/db";
 import { handle, HttpError } from "@/lib/http";
 import { getMasterLists } from "@/lib/masters";
 import { requireUser } from "@/lib/server";
-import { attachHistory, logTaskEvent, TASK_SELECT, TEAM_CTE, TEAM_OPT } from "@/lib/tasks-server";
+import { attachHistory, createTasks, TASK_SELECT, TEAM_CTE, TEAM_OPT } from "@/lib/tasks-server";
 import { notifyTaskAssignedInBackground } from "@/lib/task-notify";
 
 export const runtime = "nodejs";
@@ -59,8 +59,8 @@ export async function POST(req: NextRequest) {
     const task = String(d.task ?? "").trim().replace(/[ \t]+/g, " ").slice(0, 1000);
     if (task.length < 3) throw new HttpError(400, "Write the task");
 
-    const raw = Array.isArray(d.assigned_to) ? d.assigned_to : [d.assigned_to];
-    const toIds = [...new Set(raw.map((x: unknown) => String(x ?? "")).filter(isGuid))];
+    const raw: unknown[] = Array.isArray(d.assigned_to) ? d.assigned_to : [d.assigned_to];
+    const toIds: string[] = [...new Set(raw.map((x: unknown) => String(x ?? "")))].filter(isGuid);
     if (!toIds.length) throw new HttpError(400, "Choose who the task is for");
     if (toIds.length > 50) throw new HttpError(400, "Choose at most 50 people at a time");
 
@@ -77,18 +77,8 @@ export async function POST(req: NextRequest) {
     const target = d.target_on ? String(d.target_on) : null;
     if (target && !DATE_RE.test(target)) throw new HttpError(400, "Invalid target date");
 
-    const ids: string[] = [];
-    for (const to of toIds) {
-      const [row] = await query<{ id: string }>(
-        `INSERT INTO dbo.tasks (task, assigned_to, assigned_by, source, target_date, department)
-         OUTPUT INSERTED.id
-         SELECT @task, @to, @me, @source, @target, COALESCE(NULLIF(@dept, ''), (SELECT department FROM dbo.users WHERE id=@to))`,
-        { task, to, me: me.id, source: source || null, target, dept: department }
-      );
-      await logTaskEvent(row.id, me.id, "created", null, target);
-      notifyTaskAssignedInBackground(row.id, me.id);
-      ids.push(row.id);
-    }
+    const ids = await createTasks(me, { task, toIds, source: source || null, department, target });
+    for (const id of ids) notifyTaskAssignedInBackground(id, me.id);
     return { id: ids[0], ids };
   });
 }
