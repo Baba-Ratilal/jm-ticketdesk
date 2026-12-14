@@ -14,8 +14,10 @@ function safeNext(n: string | null): string {
 
 function LoginForm() {
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
-  const [loginId, setLoginId] = useState("");
+  const sp = useSearchParams();
+  const next = safeNext(sp.get("next"));
+  const prefillId = sp.get("u") || "";
+  const [loginId, setLoginId] = useState(prefillId);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,6 +97,7 @@ function LoginForm() {
             <p className="sub" style={{ marginTop: 4 }}>{step === "pw" ? "Use your ERP user ID and password." : `We emailed a 6-digit code to ${sentTo}. It works for 10 minutes.`}</p>
           </div>
 
+          {step === "pw" && prefillId && !error && <p className="alert ok">Account created — sign in with your new password.</p>}
           {error && <p className={`alert ${error.startsWith("A new code") ? "ok" : "bad"}`} role="alert">{error}</p>}
 
           {step === "otp" ? (
@@ -153,6 +156,11 @@ function LoginForm() {
           <button type="submit" disabled={busy} className="btn pri block" style={{ padding: "12px 14px" }}>
             {busy ? "Please wait…" : step === "otp" ? "Verify and sign in" : "Sign in"}
           </button>
+          {step === "pw" && (
+            <p className="sub" style={{ textAlign: "center" }}>
+              New here? <a href="/signup" style={{ color: "var(--accent)", textDecoration: "underline" }}>Create an account</a>
+            </p>
+          )}
           {step === "otp" && (
             <div className="acts" style={{ justifyContent: "space-between" }}>
               <button type="button" className="btn sm" disabled={busy} onClick={() => { setStep("pw"); setCode(""); setError(""); }}>← Back</button>

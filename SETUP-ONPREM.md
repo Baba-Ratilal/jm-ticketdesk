@@ -385,3 +385,24 @@ reporting line; reassigning a task is still admin-only).
 - **Before HTTPS is live:** the connector works on the LAN over `http://192.168.1.5:3000/api/mcp`, but sign-in
   still goes over plain HTTP then — keep that to the office network, not the public `todo.jmaluminium.com`
   address, until the certificate is in.
+
+## Self sign-up (added 14 Dec 2026)
+
+**Run `deploy\upgrade-signup.sql` in SSMS before updating the app** (adds one small table for pending
+sign-ups; safe to run again).
+
+- The sign-in page now has a **"Create an account"** link → `/signup`. A person fills in their name, work
+  email, phone (optional), unit/department/designation (same dropdowns as the admin "add user" form), and
+  a password. They confirm the email with a mailed 6-digit code (10 minutes, 5 tries, like the other
+  email codes in this app), and the account is created immediately — no admin step.
+- **Email is restricted** to `jmaluminium.com` and `jmaluminium.in` by default. To change that list without
+  a code change, set `SIGNUP_EMAIL_DOMAINS="jmaluminium.com,jmaluminium.in"` in `.env.local` (comma-separated)
+  and restart the TicketDesk task.
+- **The User ID is generated, not chosen**: first letter of the first name + first letter of the last name,
+  plus a 3-digit number — "Rushab Mutha" → `RM001`, or `RM002` if `RM001` is already taken, and so on
+  (widens to 4 digits in the extremely unlikely case 999 is reached for the same initials). It's shown once
+  on the "Account created" screen and carried into the sign-in page automatically.
+- New accounts are role **User**, source `local` (sign in with their own password, same as anyone an admin
+  creates by hand) — an admin can still change their role, department, etc. afterward in the Users page.
+- Needs the same `MS_*` mail settings as the sign-in code and task mail — no extra setup if those already work;
+  if mail isn't configured, sign-up tells the person to ask an admin instead of silently failing.
