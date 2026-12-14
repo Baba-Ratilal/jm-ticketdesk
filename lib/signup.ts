@@ -7,7 +7,7 @@ import { getMasterLists } from "./masters";
 import { hashPassword } from "./password";
 import { passwordProblem } from "./policy";
 import { limited } from "./ratelimit";
-import { query } from "./db";
+import { isGuid, query } from "./db";
 
 const CODE_MINUTES = 10;
 const CODE_TRIES = 5;
@@ -57,6 +57,7 @@ export type SignupInput = {
   department: string;
   designation: string;
   password: string;
+  managerIds: string[];
 };
 
 export type SignupStart = { ok: true } | { ok: false; error: string };
@@ -89,6 +90,14 @@ export async function startSignup(input: SignupInput, ip: string): Promise<Signu
   const designation = pick(input.designation, lists.designation, "designation");
   if (typeof designation !== "string") return { ok: false, error: designation.error };
 
+  const managerIds = [...new Set(input.managerIds.filter(isGuid))];
+  if (!managerIds.length) return { ok: false, error: "Choose at least one manager — who do you report to?" };
+  if (managerIds.length > 10) return { ok: false, error: "Choose at most 10 managers." };
+  for (const m of managerIds) {
+    const [u] = await query("SELECT id FROM dbo.users WHERE id=@id AND active=1", { id: m });
+    if (!u) return { ok: false, error: "Choose an active person as manager." };
+  }
+
   const perIp = ip === "direct" ? 300 : 20;
   const W = 15 * 60_000;
   if (limited(`signup-ip:${ip}`, perIp, W) || limited(`signup-email:${email}`, 5, W)) return { ok: false, error: "Too many attempts. Wait a while and try again." };
@@ -102,9 +111,9 @@ export async function startSignup(input: SignupInput, ip: string): Promise<Signu
   const code = String(randomInt(100000, 1000000));
   await query(
     `DELETE FROM dbo.signups WHERE email=@e;
-     INSERT INTO dbo.signups (email, full_name, phone, unit, department, designation, password_hash, code_hash, expires_at)
-     VALUES (@e, @n, @p, @u, @d, @g, @ph, @h, DATEADD(minute, @m, SYSUTCDATETIME()))`,
-    { e: email, n: fullName, p: phone || null, u: unit, d: department, g: designation, ph: await hashPassword(input.password), h: hash(email, code), m: CODE_MINUTES }
+     INSERT INTO dbo.signups (email, full_name, phone, unit, department, designation, manager_ids, password_hash, code_hash, expires_at)
+     VALUES (@e, @n, @p, @u, @d, @g, @mgr, @ph, @h, DATEADD(minute, @m, SYSUTCDATETIME()))`,
+    { e: email, n: fullName, p: phone || null, u: unit, d: department, g: designation, mgr: JSON.stringify(managerIds), ph: await hashPassword(input.password), h: hash(email, code), m: CODE_MINUTES }
   );
 
   try {
@@ -134,7 +143,7 @@ export async function finishSignup(emailRaw: string, codeRaw: string): Promise<S
   if (!email || !code) return { ok: false, error: BAD_CODE };
 
   const [r] = await query<any>(
-    `SELECT TOP 1 id, full_name, phone, unit, department, designation, password_hash, code_hash, attempts, expires_at
+    `SELECT TOP 1 id, full_name, phone, unit, department, designation, manager_ids, password_hash, code_hash, attempts, expires_at
        FROM dbo.signups WHERE email=@e ORDER BY created_at DESC`,
     { e: email }
   );
@@ -144,12 +153,25 @@ export async function finishSignup(emailRaw: string, codeRaw: string): Promise<S
   const a = Buffer.from(r.code_hash, "hex"), b = Buffer.from(hash(email, code), "hex");
   if (!(a.length === b.length && timingSafeEqual(a, b))) return { ok: false, error: BAD_CODE };
 
+  // re-check: a chosen manager might have been deactivated while the email code was pending
+  let managerIds: string[] = [];
+  try {
+    managerIds = JSON.parse(r.manager_ids || "[]");
+  } catch {}
+  const liveManagers: string[] = [];
+  for (const m of managerIds) {
+    const [u] = await query("SELECT id FROM dbo.users WHERE id=@id AND active=1", { id: m });
+    if (u) liveManagers.push(m);
+  }
+
   const loginId = await nextLoginId(r.full_name);
-  await query(
+  const [row] = await query<{ id: string }>(
     `INSERT INTO dbo.users (login_id, full_name, email, role, phone, unit, department, designation, source, password_hash, must_change_password, active)
+     OUTPUT INSERTED.id
      VALUES (@l, @n, @e, 'user', @p, @u, @d, @g, 'local', @h, 0, 1)`,
     { l: loginId, n: r.full_name, e: email, p: r.phone, u: r.unit, d: r.department, g: r.designation, h: r.password_hash }
   );
+  for (const m of liveManagers) await query("INSERT INTO dbo.user_managers (user_id, manager_id) VALUES (@u, @m)", { u: row.id, m });
   await query("DELETE FROM dbo.signups WHERE email=@e", { e: email });
   return { ok: true, login_id: loginId };
 }

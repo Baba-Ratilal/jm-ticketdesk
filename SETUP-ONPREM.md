@@ -392,9 +392,11 @@ reporting line; reassigning a task is still admin-only).
 sign-ups; safe to run again).
 
 - The sign-in page now has a **"Create an account"** link → `/signup`. A person fills in their name, work
-  email, phone (optional), unit/department/designation (same dropdowns as the admin "add user" form), and
-  a password. They confirm the email with a mailed 6-digit code (10 minutes, 5 tries, like the other
-  email codes in this app), and the account is created immediately — no admin step.
+  email, phone (optional), unit/department/designation (same dropdowns as the admin "add user" form), **at
+  least one manager** (same "Reports to" picker as the admin Users page — required, so they're correctly
+  placed in the reporting line from day one), and a password. They confirm the email with a mailed 6-digit
+  code (10 minutes, 5 tries, like the other email codes in this app), and the account is created
+  immediately — no admin step.
 - **Email is restricted** to `jmaluminium.com` and `jmaluminium.in` by default. To change that list without
   a code change, set `SIGNUP_EMAIL_DOMAINS="jmaluminium.com,jmaluminium.in"` in `.env.local` (comma-separated)
   and restart the TicketDesk task.

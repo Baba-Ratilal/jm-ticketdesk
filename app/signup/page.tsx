@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Logo } from "@/components/Icon";
 import { api } from "@/lib/api";
 
-type Options = { unit: string[]; department: string[]; designation: string[]; domains: string[] };
+type Options = { unit: string[]; department: string[]; designation: string[]; domains: string[]; people: { id: string; name: string }[] };
 
 export default function SignupPage() {
   const router = useRouter();
@@ -17,6 +17,7 @@ export default function SignupPage() {
   const [unit, setUnit] = useState("");
   const [department, setDepartment] = useState("");
   const [designation, setDesignation] = useState("");
+  const [managerIds, setManagerIds] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [code, setCode] = useState("");
@@ -33,11 +34,12 @@ export default function SignupPage() {
     e.preventDefault();
     setError("");
     if (password !== again) return setError("The two passwords do not match.");
+    if (!managerIds.length) return setError("Choose at least one manager — who do you report to?");
     setBusy(true);
     try {
       await api("/api/signup/start", {
         method: "POST",
-        body: JSON.stringify({ full_name: fullName, email, phone, unit, department, designation, password }),
+        body: JSON.stringify({ full_name: fullName, email, phone, unit, department, designation, password, manager_ids: managerIds }),
       });
       setInfo(`We emailed a 6-digit code to ${email}. It works for 10 minutes.`);
       setStep("code");
@@ -53,7 +55,7 @@ export default function SignupPage() {
     try {
       await api("/api/signup/start", {
         method: "POST",
-        body: JSON.stringify({ full_name: fullName, email, phone, unit, department, designation, password }),
+        body: JSON.stringify({ full_name: fullName, email, phone, unit, department, designation, password, manager_ids: managerIds }),
       });
       setInfo(`A new code has been sent to ${email}.`);
     } catch (e: any) {
@@ -154,6 +156,37 @@ export default function SignupPage() {
                 <option value="" disabled>Choose a designation…</option>
                 {opts?.designation.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
+            </div>
+            <div>
+              <label className="lbl">Reports to</label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: managerIds.length ? 6 : 0 }}>
+                {managerIds.map((mid) => {
+                  const m = opts?.people.find((p) => p.id === mid);
+                  return (
+                    <span key={mid} className="pill" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      {m?.name || mid}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${m?.name || "manager"}`}
+                        style={{ padding: "0 3px", border: 0, background: "none", cursor: "pointer" }}
+                        onClick={() => setManagerIds(managerIds.filter((x) => x !== mid))}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+              <select
+                className="in sel"
+                aria-label="Add a manager"
+                value=""
+                onChange={(e) => e.target.value && setManagerIds([...managerIds, e.target.value])}
+              >
+                <option value="">{managerIds.length ? "+ another manager" : "Choose who you report to…"}</option>
+                {opts?.people.filter((p) => !managerIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <p className="fine" style={{ marginTop: 4 }}>Pick at least one — your manager will be able to see your tasks.</p>
             </div>
             <div>
               <label className="lbl" htmlFor="s_pw">Password</label>

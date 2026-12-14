@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
         department: String(b.department ?? ""),
         designation: String(b.designation ?? ""),
         password: String(b.password ?? ""),
+        managerIds: Array.isArray(b.manager_ids) ? b.manager_ids.map(String) : [],
       },
       clientKey(req.headers)
     );
