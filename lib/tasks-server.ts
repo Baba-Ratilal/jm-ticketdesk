@@ -1,6 +1,7 @@
 import { isGuid, query } from "./db";
 import { HttpError } from "./http";
 import { getMasterList, getMasterLists } from "./masters";
+import { pushConfigured, sendPushInBackground } from "./push";
 import type { DbUser } from "./server";
 
 export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -34,6 +35,42 @@ export async function canSeeTask(taskId: string, me: DbUser): Promise<{ t: any; 
 export async function logTaskEvent(taskId: string, actorId: string | null, kind: string, oldV: string | null, newV: string | null) {
   await query("INSERT INTO dbo.task_events (task_id, actor_id, kind, old_value, new_value) VALUES (@t, @a, @k, @o, @n)", {
     t: taskId, a: actorId, k: kind, o: oldV?.slice(0, 1000) ?? null, n: newV?.slice(0, 1000) ?? null,
+  });
+  pushForEvent(taskId, actorId, kind, oldV, newV).catch((e) => console.error("event push failed:", e));
+}
+
+function pushBodyFor(kind: string, actor: string, oldV: string | null, newV: string | null): string {
+  const isDate = (v: string | null) => !!v && DATE_RE.test(v);
+  switch (kind) {
+    case "created": return `${actor} gave you this task${isDate(newV) ? `, target ${newV}` : ""}`;
+    case "status": return `${actor} changed the status: ${oldV} → ${newV}`;
+    case "remark": return `${actor}: ${newV || "(cleared remark)"}`;
+    case "target": return `${actor} moved the target date: ${isDate(oldV) ? oldV : "none"} → ${isDate(newV) ? newV : "none"}`;
+    case "edited": return oldV === "reassigned" ? `${actor} reassigned this to ${newV}` : `${actor} edited the task`;
+    default: return `${actor} updated this task`;
+  }
+}
+
+/** Pushes to whichever of {assignee, giver} didn't just make this change — same pairing the Updates pad uses. No-op if push isn't configured. */
+async function pushForEvent(taskId: string, actorId: string | null, kind: string, oldV: string | null, newV: string | null) {
+  if (!pushConfigured()) return;
+  const [t] = await query<{ task_no: number; task: string; assigned_to: string; assigned_by: string }>(
+    "SELECT task_no, task, assigned_to, assigned_by FROM dbo.tasks WHERE id=@id",
+    { id: taskId }
+  );
+  if (!t) return;
+  const recipients = [...new Set([t.assigned_to, t.assigned_by])].filter((id) => id && id !== actorId);
+  if (!recipients.length) return;
+
+  let actorName = "Someone";
+  if (actorId) {
+    const [a] = await query<{ full_name: string | null; login_id: string }>("SELECT full_name, login_id FROM dbo.users WHERE id=@id", { id: actorId });
+    if (a) actorName = a.full_name || a.login_id;
+  }
+  sendPushInBackground(recipients, `#${t.task_no} ${t.task}`.slice(0, 120), pushBodyFor(kind, actorName, oldV, newV), {
+    taskId,
+    taskNo: String(t.task_no),
+    kind,
   });
 }
 
