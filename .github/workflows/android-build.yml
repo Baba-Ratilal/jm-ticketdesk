@@ -24,6 +24,9 @@ on:
       - "mobile/**"
       - ".github/workflows/android-build.yml"
 
+permissions:
+  contents: write # lets the manual-run step below create a GitHub Release with the APK attached
+
 jobs:
   build:
     runs-on: ubuntu-latest
