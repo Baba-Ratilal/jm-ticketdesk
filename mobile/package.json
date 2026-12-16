@@ -1,0 +1,15 @@
+{
+  "name": "todo-desk-android",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/push-notifications": "^9.0.2"
+  }
+}

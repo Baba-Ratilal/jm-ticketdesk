@@ -1,0 +1,87 @@
+name: Build Android APK
+
+# This repo's sandbox-based assistant can't reach Google's/Gradle's download servers, so building
+# the actual .apk happens here instead, where GitHub gives the runner full internet access.
+#
+# Needs four repo secrets before this will produce a signed APK (Settings -> Secrets and
+# variables -> Actions -> New repository secret):
+#   ANDROID_KEYSTORE_B64      base64 of the release keystore file
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+# and optionally, once Firebase is set up for push notifications:
+#   GOOGLE_SERVICES_JSON_B64  base64 of the google-services.json downloaded from the Firebase console
+#
+# Without the four ANDROID_* secrets, the build still runs but produces an unsigned/debug-signed
+# APK that Android will install for testing but that can never be upgraded in place later --
+# don't hand that one out to real users.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/userid-login-windows-auth]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install mobile dependencies
+        run: npm ci
+
+      - name: Write google-services.json (Firebase push config), if configured
+        if: ${{ env.HAS_GSJ == 'true' }}
+        env:
+          HAS_GSJ: ${{ secrets.GOOGLE_SERVICES_JSON_B64 != '' }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > android/app/google-services.json
+
+      - name: Sync Capacitor native project
+        run: npx cap sync android
+
+      - name: Decode signing keystore
+        if: ${{ env.HAS_KS == 'true' }}
+        env:
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/release.keystore
+
+      - name: Build release APK
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_B64 != '' && 'release.keystore' || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-desk-release-apk
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish a GitHub Release with the APK attached (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ github.run_number }}
+          name: To Do Desk Android v${{ github.run_number }}
+          files: mobile/android/app/build/outputs/apk/release/*.apk

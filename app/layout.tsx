@@ -1,5 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import CapacitorPush from "@/components/CapacitorPush";
 
 export const metadata: Metadata = {
   title: "To Do Desk",
@@ -26,7 +27,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <CapacitorPush />
+        {children}
+      </body>
     </html>
   );
 }

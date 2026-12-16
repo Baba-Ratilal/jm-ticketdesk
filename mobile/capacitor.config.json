@@ -1,0 +1,13 @@
+{
+  "appId": "com.jmaluminium.todo",
+  "appName": "To Do Desk",
+  "webDir": "www",
+  "server": {
+    "url": "http://todo.jmaluminium.com:3000",
+    "cleartext": true,
+    "allowNavigation": ["todo.jmaluminium.com", "*.jmaluminium.com"]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
